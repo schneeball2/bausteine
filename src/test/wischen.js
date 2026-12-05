@@ -196,9 +196,10 @@ export async function zweiFingerZoom(page, ziel, faktor, schritte = 10) {
  * beendet alle mit touchcancel; `warten` (ms) danach. Chromium: echte Berührungen über CDP (der
  * Browser scrollt selbst). WebKit kennt `new Touch` nicht – dort (und mit `nachbauen: true`) werden
  * touchstart/-move/-end/-cancel als `Event` mit `touches`/`changedTouches`/`targetTouches` (per
- * defineProperty) an das Element geschickt, das der Finger zuerst berührt hat; Zeigerereignisse und
- * Scrollen gibt es dabei nicht. Ergebnis: ob ein touchmove verhindert wurde (nur nachgebaut, sonst
- * `null`).
+ * defineProperty) an das Element geschickt, das der Finger zuerst berührt hat. Nachgebaut heißt:
+ * keine Zeigerereignisse (ein Griff mit pointerdown/-move/-up ist so nicht testbar – dafür `wischen`
+ * in WebKit), kein Scrollen, und `cancelable` ist immer wahr (auf dem iPhone nicht, sobald der
+ * Browser scrollt). Ergebnis: ob ein touchmove verhindert wurde (nur nachgebaut, sonst `null`).
  */
 export async function beruehren(page, schritte, { nachbauen = false } = {}) {
 	const echt = !nachbauen && page.context().browser()?.browserType().name() === 'chromium';
@@ -295,21 +296,35 @@ export async function beruehren(page, schritte, { nachbauen = false } = {}) {
 	return echt ? null : verhindert;
 }
 /**
- * Blatt mit dem Finger um `dy` herunterziehen (seit 0.5.0), oben in der Mitte von `ziel` beginnend.
- * `halten`: so lange (ms) still liegen lassen, bevor der Finger abhebt; `zweiterFinger`: nach der
- * Hälfte setzt ein zweiter Finger daneben auf; `abbrechen`: endet mit touchcancel statt touchend.
+ * Blatt mit dem Finger um `dy` herunterziehen (seit 0.5.0), über `beruehren` – also nicht am Griff:
+ * Der Finger beginnt in der Mitte von `ziel`, mit `griff` 24 px unter dem Griff, mit `von` an dieser
+ * Stelle (px ab der linken oberen Ecke von `ziel`). `halten`: so lange (ms) still liegen lassen,
+ * bevor der Finger abhebt; `zweiterFinger`: nach der Hälfte setzt ein zweiter Finger daneben auf;
+ * `abbrechen`: endet mit touchcancel statt touchend.
  */
 export async function blattZiehen(
 	page,
 	ziel,
 	dy,
-	{ schritte = 10, halten = 0, zweiterFinger = false, abbrechen = false, nachbauen = false } = {}
+	{
+		schritte = 10,
+		halten = 0,
+		zweiterFinger = false,
+		abbrechen = false,
+		nachbauen = false,
+		griff = null,
+		von = null
+	} = {}
 ) {
 	await uebergangAbwarten(page);
 	const box = await ziel.boundingBox();
 	if (!box) throw new Error('Nicht sichtbar');
-	const x = Math.round(box.x + box.width / 2);
-	const y = Math.round(box.y + Math.min(40, box.height / 4));
+	const g = griff ? await griff.boundingBox() : null;
+	if (griff && !g) throw new Error('Griff nicht sichtbar');
+	const x = Math.round(box.x + (von?.x ?? box.width / 2));
+	const y = Math.round(
+		von?.y !== undefined ? box.y + von.y : g ? g.y + g.height + 24 : box.y + box.height / 2
+	);
 	const ablauf = [{ finger: [{ id: 1, x, y }] }];
 	for (let i = 1; i <= schritte; i++) {
 		const finger = [{ id: 1, x, y: Math.round(y + (dy * i) / schritte) }];

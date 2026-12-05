@@ -13,8 +13,11 @@
 
 const ohneBewegung = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Tempo nur aus den letzten 100 ms vor dem Loslassen, geteilt durch mindestens 30 ms */
-const TEMPO_FENSTER = 100;
+/**
+ * Tempo nur aus den letzten 50 ms vor dem Loslassen (bei 60 Hz die letzten 2–3 Punkte), geteilt
+ * durch mindestens 30 ms: Ein Finger, der am Ende steht oder fast steht, schnippt nicht
+ */
+const TEMPO_FENSTER = 50;
 const TEMPO_MINDEST = 30;
 
 /** @type {WeakMap<HTMLElement, () => void>} */
@@ -47,19 +50,53 @@ export function herunterziehen(o) {
 		let gesetzt = '';
 		/** @type {ReturnType<typeof setTimeout> | undefined} */
 		let zeitgeber;
+		/** Übergang, den zuletzt dieses Modul gesetzt hat – nur der wird wieder entfernt */
+		let uebergang = '';
+		/** @type {ReturnType<typeof setTimeout> | undefined} */
+		let uebergangRueckfall;
 		const fest = () => o.fest?.() ?? false;
 
 		/** @param {number} dy @param {boolean} gleiten */
 		function setzen(dy, gleiten) {
 			// Dauer und Kurve aus der App, wenn sie welche hat (--dauer-klein, --feder); das Schließen
 			// wartet 200 ms – die App hält --dauer-klein deshalb bei 0,2 s
-			blatt.style.transition =
+			uebergangWarten(false);
+			uebergang =
 				gleiten && !ohneBewegung()
 					? 'transform var(--dauer-klein, 0.2s) var(--feder, ease-out)'
 					: 'none';
+			blatt.style.transition = uebergang;
 			const weg = fest() ? dy / 4 : dy;
 			gesetzt = weg > 0 ? `translateY(${weg}px)` : '';
 			blatt.style.transform = gesetzt;
+			// Zurück auf 0: danach gehört der Übergang wieder der App
+			if (!gesetzt) {
+				if (uebergang === 'none') uebergangFertig();
+				else uebergangWarten(true);
+			}
+		}
+
+		/** @param {boolean} an Auf das Ende des Zurückgleitens warten (oder nicht mehr) */
+		function uebergangWarten(an) {
+			clearTimeout(uebergangRueckfall);
+			blatt.removeEventListener('transitionend', uebergangEnde);
+			if (!an) return;
+			blatt.addEventListener('transitionend', uebergangEnde);
+			// Falls transitionend ausbleibt (abgebrochen, unsichtbar)
+			uebergangRueckfall = setTimeout(uebergangFertig, 1000);
+		}
+		/** @param {TransitionEvent} e */
+		function uebergangEnde(e) {
+			if (e.target === blatt && e.propertyName === 'transform') uebergangFertig();
+		}
+		/** Eigenen Inline-Übergang entfernen, ohne dass ein Übergang der App noch etwas bewegt */
+		function uebergangFertig() {
+			uebergangWarten(false);
+			if (uebergang && blatt.style.transition === uebergang) {
+				void blatt.offsetHeight;
+				blatt.style.transition = '';
+			}
+			uebergang = '';
 		}
 
 		/** Steht noch ein Versatz von hier am Blatt? */
@@ -68,10 +105,13 @@ export function herunterziehen(o) {
 		/** Ohne Gleiten zurück auf 0 (beim Schließen, Öffnen, Abbau) */
 		function wegnehmen() {
 			if (rest()) {
-				blatt.style.transition = 'none';
+				uebergangWarten(false);
+				uebergang = 'none';
+				blatt.style.transition = uebergang;
 				blatt.style.transform = '';
 			}
 			gesetzt = '';
+			uebergangFertig();
 		}
 
 		/** @param {number} y */
@@ -176,8 +216,12 @@ export function herunterziehen(o) {
 			}
 			beginnen(e.clientY);
 		}
+		/** @type {Event | null} */
+		let zuletztZeiger = null;
 		/** @param {PointerEvent} e */
 		const griffBewegen = (e) => {
+			if (e === zuletztZeiger) return;
+			zuletztZeiger = e;
 			if (e.pointerType !== 'mouse' && letzteZeit && e.pointerId === griffId) bewegen(e.clientY);
 		};
 		/** @param {PointerEvent} e */
@@ -188,7 +232,8 @@ export function herunterziehen(o) {
 			letzteZeit = 0;
 		};
 		/**
-		 * Griff verloren ohne Loslassen: abbrechen (nach pointerup ist hier nichts mehr offen)
+		 * Griff verloren ohne Loslassen (pointercancel, lostpointercapture): abbrechen, wie
+		 * touchcancel (nach pointerup ist hier nichts mehr offen)
 		 * @param {PointerEvent} e
 		 */
 		const griffVerloren = (e) => {
@@ -197,8 +242,12 @@ export function herunterziehen(o) {
 		griff?.addEventListener('pointerdown', griffRunter);
 		griff?.addEventListener('pointermove', griffBewegen);
 		griff?.addEventListener('pointerup', griffHoch);
-		griff?.addEventListener('pointercancel', griffHoch);
+		griff?.addEventListener('pointercancel', griffVerloren);
 		griff?.addEventListener('lostpointercapture', griffVerloren);
+		// Fällt der Griff während des Zugs aus dem DOM, kommen Bewegen und Loslassen nur noch hier an
+		document.addEventListener('pointermove', griffBewegen);
+		document.addEventListener('pointerup', griffHoch);
+		document.addEventListener('pointercancel', griffVerloren);
 
 		// Sonst mit dem Finger, solange das Blatt oben steht
 		const nicht = ['input, textarea, select, [contenteditable]', o.ausnahmen]
@@ -299,32 +348,43 @@ export function herunterziehen(o) {
 		// während des Hinausgleitens anders geschlossen, schließt der Zeitgeber gleich jetzt (nicht
 		// erst ein neu geöffnetes Blatt); ist es schon wieder offen, entfällt er.
 		const dialog = blatt instanceof HTMLDialogElement ? blatt : blatt.closest('dialog');
-		const beobachter = dialog
-			? new MutationObserver(() => {
-					if (zeitgeber) {
-						clearTimeout(zeitgeber);
-						if (dialog.open) zuruecksetzenHier();
-						else zu();
-						return;
-					}
-					abbrechen();
-					wegnehmen();
-				})
-			: null;
+		const offenGeaendert = () => {
+			if (!dialog) return;
+			if (zeitgeber) {
+				clearTimeout(zeitgeber);
+				if (dialog.open) zuruecksetzenHier();
+				else zu();
+				return;
+			}
+			abbrechen();
+			wegnehmen();
+		};
+		const beobachter = dialog ? new MutationObserver(offenGeaendert) : null;
 		beobachter?.observe(/** @type {HTMLDialogElement} */ (dialog), {
 			attributes: true,
 			attributeFilter: ['open']
 		});
 
 		return () => {
+			// Noch nicht gemeldetes Schließen/Öffnen zuerst (erneut geöffnet: Zeitgeber entfällt)
+			if (beobachter?.takeRecords().length) offenGeaendert();
 			beobachter?.disconnect();
+			// Abbau während des Hinausgleitens: wie bisher schließen, nur eben gleich
+			if (zeitgeber) {
+				clearTimeout(zeitgeber);
+				zu();
+			}
 			zuruecksetzenHier();
+			uebergangWarten(false);
 			if (zuruecksetzer.get(blatt) === zuruecksetzenHier) zuruecksetzer.delete(blatt);
 			zielLoesen();
 			griff?.removeEventListener('pointerdown', griffRunter);
 			griff?.removeEventListener('pointermove', griffBewegen);
 			griff?.removeEventListener('pointerup', griffHoch);
-			griff?.removeEventListener('pointercancel', griffHoch);
+			griff?.removeEventListener('pointercancel', griffVerloren);
+			document.removeEventListener('pointermove', griffBewegen);
+			document.removeEventListener('pointerup', griffHoch);
+			document.removeEventListener('pointercancel', griffVerloren);
 			griff?.removeEventListener('lostpointercapture', griffVerloren);
 			blatt.removeEventListener('touchstart', fingerRunter);
 			blatt.removeEventListener('touchmove', fingerBewegen);

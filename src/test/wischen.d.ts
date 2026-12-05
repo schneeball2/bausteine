@@ -50,8 +50,9 @@ export interface BeruehrungsSchritt {
 }
 /**
  * Berührungen Schritt für Schritt (seit 0.5.0): Chromium echt über CDP, sonst (WebKit, oder mit
- * `nachbauen`) nachgebaute Touch-Ereignisse ohne Scrollen und ohne Zeigerereignisse. Ergebnis: ob
- * ein touchmove verhindert wurde (nur nachgebaut, sonst `null`).
+ * `nachbauen`) nachgebaute Touch-Ereignisse – ohne Zeigerereignisse (Griff so nicht testbar), ohne
+ * Scrollen, `cancelable` immer wahr. Ergebnis: ob ein touchmove verhindert wurde (nur nachgebaut,
+ * sonst `null`).
  */
 export declare function beruehren(
 	page: Page,
@@ -59,8 +60,10 @@ export declare function beruehren(
 	optionen?: { nachbauen?: boolean }
 ): Promise<boolean | null>;
 /**
- * Blatt mit dem Finger um `dy` herunterziehen (seit 0.5.0): `halten` ms still vor dem Abheben,
- * `zweiterFinger` setzt nach der Hälfte einen zweiten Finger auf, `abbrechen` endet mit touchcancel.
+ * Blatt mit dem Finger um `dy` herunterziehen (seit 0.5.0), nicht am Griff: Start in der Mitte von
+ * `ziel`, mit `griff` 24 px darunter, mit `von` an dieser Stelle (px ab links oben in `ziel`).
+ * `halten` ms still vor dem Abheben, `zweiterFinger` setzt nach der Hälfte einen zweiten Finger
+ * auf, `abbrechen` endet mit touchcancel.
  */
 export declare function blattZiehen(
 	page: Page,
@@ -72,5 +75,7 @@ export declare function blattZiehen(
 		zweiterFinger?: boolean;
 		abbrechen?: boolean;
 		nachbauen?: boolean;
+		griff?: Locator;
+		von?: { x?: number; y?: number };
 	}
 ): Promise<boolean | null>;
