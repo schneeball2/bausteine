@@ -35,3 +35,42 @@ export declare function zweiFingerZoom(
 	faktor: number,
 	schritte?: number
 ): Promise<void>;
+export interface Finger {
+	id: number;
+	x: number;
+	y: number;
+}
+export interface BeruehrungsSchritt {
+	/** Finger, die nach diesem Schritt liegen: neue setzen auf, fehlende heben ab */
+	finger: Finger[];
+	/** Alle Finger mit touchcancel beenden */
+	abbrechen?: boolean;
+	/** Danach so viele ms warten */
+	warten?: number;
+}
+/**
+ * Berührungen Schritt für Schritt (seit 0.5.0): Chromium echt über CDP, sonst (WebKit, oder mit
+ * `nachbauen`) nachgebaute Touch-Ereignisse ohne Scrollen und ohne Zeigerereignisse. Ergebnis: ob
+ * ein touchmove verhindert wurde (nur nachgebaut, sonst `null`).
+ */
+export declare function beruehren(
+	page: Page,
+	schritte: BeruehrungsSchritt[],
+	optionen?: { nachbauen?: boolean }
+): Promise<boolean | null>;
+/**
+ * Blatt mit dem Finger um `dy` herunterziehen (seit 0.5.0): `halten` ms still vor dem Abheben,
+ * `zweiterFinger` setzt nach der Hälfte einen zweiten Finger auf, `abbrechen` endet mit touchcancel.
+ */
+export declare function blattZiehen(
+	page: Page,
+	ziel: Locator,
+	dy: number,
+	optionen?: {
+		schritte?: number;
+		halten?: number;
+		zweiterFinger?: boolean;
+		abbrechen?: boolean;
+		nachbauen?: boolean;
+	}
+): Promise<boolean | null>;

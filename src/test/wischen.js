@@ -1,4 +1,5 @@
-// Gesten für Klicktests (Playwright): wischen, lange drücken, tippen, am Griff ziehen, zoomen.
+// Gesten für Klicktests (Playwright): wischen, lange drücken, tippen, am Griff ziehen, zoomen,
+// Blatt herunterziehen und Berührungen Schritt für Schritt (auch zweiter Finger, touchcancel).
 // Chromium: echte Touch-Ereignisse über CDP (der Browser entscheidet selbst, ob er scrollt);
 // WebKit: Zeigerereignisse wie vom Finger nachgespielt (ohne echtes Scrollen). Typen: wischen.d.ts
 
@@ -188,4 +189,136 @@ export async function zweiFingerZoom(page, ziel, faktor, schritte = 10) {
 		for (const p of wege[wege.length - 1]) senden('pointerup', p);
 	}, wege);
 	await page.waitForTimeout(400);
+}
+/**
+ * Berührungen Schritt für Schritt (seit 0.5.0). Jeder Schritt nennt die Finger, die danach liegen
+ * (`{ id, x, y }`): neue setzen auf, bekannte bewegen sich, fehlende heben ab; `abbrechen: true`
+ * beendet alle mit touchcancel; `warten` (ms) danach. Chromium: echte Berührungen über CDP (der
+ * Browser scrollt selbst). WebKit kennt `new Touch` nicht – dort (und mit `nachbauen: true`) werden
+ * touchstart/-move/-end/-cancel als `Event` mit `touches`/`changedTouches`/`targetTouches` (per
+ * defineProperty) an das Element geschickt, das der Finger zuerst berührt hat; Zeigerereignisse und
+ * Scrollen gibt es dabei nicht. Ergebnis: ob ein touchmove verhindert wurde (nur nachgebaut, sonst
+ * `null`).
+ */
+export async function beruehren(page, schritte, { nachbauen = false } = {}) {
+	const echt = !nachbauen && page.context().browser()?.browserType().name() === 'chromium';
+	let liegen = [];
+	let verhindert = false;
+	const cdp = echt ? await page.context().newCDPSession(page) : null;
+	if (!echt) await page.evaluate(() => (window.__finger = { ziele: {} }));
+	for (const schritt of schritte) {
+		const jetzt = schritt.abbrechen ? [] : schritt.finger.map((f) => ({ ...f }));
+		const neu = jetzt.filter((f) => !liegen.some((l) => l.id === f.id));
+		const weg = liegen.filter((l) => !jetzt.some((f) => f.id === l.id));
+		const bewegt = jetzt.filter((f) =>
+			liegen.some((l) => l.id === f.id && (l.x !== f.x || l.y !== f.y))
+		);
+		if (cdp) {
+			const punkte = (liste) => liste.map((f) => ({ x: f.x, y: f.y, id: f.id }));
+			if (schritt.abbrechen) {
+				await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+			} else {
+				if (bewegt.length || (weg.length && jetzt.length)) {
+					// Abgehobene Finger fehlen in der Liste: CDP lässt sie los
+					await cdp.send('Input.dispatchTouchEvent', {
+						type: 'touchMove',
+						touchPoints: punkte(jetzt.filter((f) => !neu.includes(f)))
+					});
+				}
+				if (neu.length)
+					await cdp.send('Input.dispatchTouchEvent', {
+						type: 'touchStart',
+						touchPoints: punkte(jetzt)
+					});
+				if (weg.length && !jetzt.length)
+					await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			}
+		} else {
+			const ergebnis = await page.evaluate(
+				({ jetzt, neu, weg, bewegt, abbrechen }) => {
+					const z = window.__finger.ziele;
+					for (const f of neu) {
+						const ziel = document.elementFromPoint(f.x, f.y);
+						if (!ziel) throw new Error('Nichts unter dem Finger');
+						z[f.id] = ziel;
+					}
+					const beruehrung = (f) => ({
+						identifier: f.id,
+						target: z[f.id],
+						clientX: f.x,
+						clientY: f.y,
+						pageX: f.x + scrollX,
+						pageY: f.y + scrollY,
+						screenX: f.x,
+						screenY: f.y,
+						radiusX: 10,
+						radiusY: 10,
+						rotationAngle: 0,
+						force: 1
+					});
+					const liste = (fs) => {
+						const l = fs.map(beruehrung);
+						l.item = (i) => l[i] ?? null;
+						return l;
+					};
+					let verhindert = false;
+					const senden = (typ, geaendert) => {
+						// Je berührtem Element ein Ereignis, wie im Browser
+						const ziele = [...new Set(geaendert.map((f) => z[f.id]))];
+						for (const ziel of ziele) {
+							const e = new Event(typ, { bubbles: true, cancelable: true, composed: true });
+							const dort = (fs) => fs.filter((f) => z[f.id] === ziel);
+							for (const [name, wert] of [
+								['touches', liste(jetzt)],
+								['targetTouches', liste(dort(jetzt))],
+								['changedTouches', liste(dort(geaendert))]
+							])
+								Object.defineProperty(e, name, { value: wert });
+							ziel.dispatchEvent(e);
+							if (typ === 'touchmove' && e.defaultPrevented) verhindert = true;
+						}
+					};
+					if (neu.length) senden('touchstart', neu);
+					if (bewegt.length) senden('touchmove', bewegt);
+					if (weg.length) senden(abbrechen ? 'touchcancel' : 'touchend', weg);
+					for (const f of weg) delete z[f.id];
+					return verhindert;
+				},
+				{ jetzt, neu, weg, bewegt, abbrechen: !!schritt.abbrechen }
+			);
+			verhindert ||= ergebnis;
+		}
+		liegen = jetzt;
+		if (schritt.warten) await page.waitForTimeout(schritt.warten);
+	}
+	await cdp?.detach();
+	return echt ? null : verhindert;
+}
+/**
+ * Blatt mit dem Finger um `dy` herunterziehen (seit 0.5.0), oben in der Mitte von `ziel` beginnend.
+ * `halten`: so lange (ms) still liegen lassen, bevor der Finger abhebt; `zweiterFinger`: nach der
+ * Hälfte setzt ein zweiter Finger daneben auf; `abbrechen`: endet mit touchcancel statt touchend.
+ */
+export async function blattZiehen(
+	page,
+	ziel,
+	dy,
+	{ schritte = 10, halten = 0, zweiterFinger = false, abbrechen = false, nachbauen = false } = {}
+) {
+	await uebergangAbwarten(page);
+	const box = await ziel.boundingBox();
+	if (!box) throw new Error('Nicht sichtbar');
+	const x = Math.round(box.x + box.width / 2);
+	const y = Math.round(box.y + Math.min(40, box.height / 4));
+	const ablauf = [{ finger: [{ id: 1, x, y }] }];
+	for (let i = 1; i <= schritte; i++) {
+		const finger = [{ id: 1, x, y: Math.round(y + (dy * i) / schritte) }];
+		if (zweiterFinger && i > schritte / 2) finger.push({ id: 2, x: x + 60, y });
+		ablauf.push({ finger, warten: 16 });
+	}
+	if (halten) ablauf[ablauf.length - 1].warten = halten;
+	ablauf.push(abbrechen ? { finger: [], abbrechen: true } : { finger: [] });
+	const verhindert = await beruehren(page, ablauf, { nachbauen });
+	await page.waitForTimeout(400);
+	return verhindert;
 }
