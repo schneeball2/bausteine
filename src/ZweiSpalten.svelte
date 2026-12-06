@@ -13,6 +13,8 @@
 	// rechte Spalte für sich (bis über das Schwebende unten).
 	import type { Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { BREIT_AB } from './zweispalten.js';
 
 	let {
 		kopf,
@@ -39,6 +41,8 @@
 	// Kopf `display: contents` und misst 0 – dort wird sie nicht gebraucht). Ändert sich die Höhe
 	// (auch beim ersten Messen), springt rechts sofort an die neue Stelle – gleiten soll es nur,
 	// wenn der kleine Titel der App (--titelleiste) erscheint.
+	// Gemessen wird nur, wenn rechts wirklich klebt: mit `rechtsFest`, mit `links` und breit
+	const breit = new MediaQuery(`min-width: ${BREIT_AB}px`);
 	const kopfMessen: Attachment<HTMLElement> = (element) => {
 		const huelle = element.parentElement;
 		if (!huelle) return;
@@ -61,7 +65,9 @@
 </script>
 
 <div class="zwei-spalten" class:geteilt={!!links} class:fest class:rechts-fest={rechtsFest}>
-	{#if kopf}<div class="spalte-kopf" {@attach rechtsFest && kopfMessen}>{@render kopf()}</div>{/if}
+	{#if kopf}<div class="spalte-kopf" {@attach rechtsFest && links && breit.current && kopfMessen}>
+			{@render kopf()}
+		</div>{/if}
 	{#if links}<div class="spalte-links">{@render links()}</div>{/if}
 	<div class="spalte-rechts">{@render rechts?.()}</div>
 </div>
@@ -160,7 +166,6 @@
 			margin: calc(-1 * var(--rechts-luft-wert));
 			padding: var(--rechts-luft-wert);
 			overflow-y: auto;
-			overscroll-behavior: contain;
 			-webkit-overflow-scrolling: touch;
 		}
 
