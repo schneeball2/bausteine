@@ -71,3 +71,18 @@ CDP, in WebKit (dort gibt es `new Touch` nicht) als nachgebaute Touch-Ereignisse
 `changedTouches` – dort ohne Zeigerereignisse (einen Griff damit nicht testen), ohne Scrollen und
 immer `cancelable`. `blattZiehen(page, blatt, dy, { griff, von, halten, zweiterFinger, abbrechen })`
 zieht ein Blatt mit dem Finger herunter, beginnend in der Mitte bzw. unter dem Griff.
+
+`ZweiSpalten` mit `rechtsFest` (seit 0.6.0, freiwillig; ohne die Option bleibt alles wie bisher, auch
+mit `fest`): Breit (ab 1000 px, nur mit `links`) bleibt die rechte Spalte stehen, links scrollt mit
+der Seite – Herunterziehen, Nachladen am Listenende und der klebende Kopf der App hängen weiter am
+Seiten-Scroll. `kopf` steht dann (wie bei `fest`) über rechts und klebt mit. Oben wie `fest`:
+`env(safe-area-inset-top)` + 20 px + `--titelleiste` (Höhe des klebenden Kopfs der App, sonst 0;
+ändert er sich, gleiten Kopf und rechts mit `--dauer-klein`/`--feder`). Ist rechts länger als der
+Bildschirm, scrollt die rechte Spalte für sich (`overscroll-behavior: contain`, am Ende scrollt die
+Seite nicht weiter) und endet über `--ueber-leiste` bzw. `--ueber-unten`. Damit Schatten der Karten
+nicht abgeschnitten werden, hat die rechte Spalte ringsum `--rechts-luft` (Standard 12 px) Innenabstand
+mit gleich großem negativem Rand – der Inhalt steht wie ohne, ragt aber 12 px in den Spaltenabstand und
+in den Seitenrand (der Seitenrand der App sollte mindestens so breit sein). Die Höhe von `kopf` misst
+der Baustein selbst (`--kopf-hoehe` an der Hülle). `fest` und `rechtsFest` zusammen: beide Spalten
+stehen, die Seite scrollt kaum noch, nur rechts für sich. Schmal (unter 1000 px) ändert die Option
+nichts.
