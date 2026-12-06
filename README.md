@@ -71,3 +71,31 @@ CDP, in WebKit (dort gibt es `new Touch` nicht) als nachgebaute Touch-Ereignisse
 `changedTouches` – dort ohne Zeigerereignisse (einen Griff damit nicht testen), ohne Scrollen und
 immer `cancelable`. `blattZiehen(page, blatt, dy, { griff, von, halten, zweiterFinger, abbrechen })`
 zieht ein Blatt mit dem Finger herunter, beginnend in der Mitte bzw. unter dem Griff.
+
+`ZweiSpalten` mit `rechtsFest` (seit 0.6.0, freiwillig; ohne die Option bleibt alles wie bisher, auch
+mit `fest`): Breit (ab 1000 px, nur mit `links`) bleibt die rechte Spalte stehen, links scrollt mit
+der Seite – Herunterziehen, Nachladen am Listenende und der klebende Kopf der App hängen weiter am
+Seiten-Scroll. `kopf` steht dann (wie bei `fest`) über rechts und klebt mit. Oben wie `fest`:
+`env(safe-area-inset-top)` + 20 px + `--titelleiste` (Höhe des klebenden Kopfs der App, sonst 0;
+ändert er sich, gleiten Kopf und rechts mit `--dauer-klein`/`--feder`). Ist rechts kurz, scrollen Rad
+und Finger über rechts die Seite wie bisher. Ist rechts länger als der Bildschirm, scrollt die rechte
+Spalte für sich und endet über `--ueber-leiste` bzw. `--ueber-unten`; am Ende geht es mit der Seite
+weiter. Damit Schatten der Karten nicht abgeschnitten werden, hat die rechte Spalte ringsum
+`--rechts-luft` (Standard 12 px) Innenabstand mit gleich großem negativem Rand – der Inhalt steht wie
+ohne, ragt aber so weit in den Spaltenabstand und in den Seitenrand. Die Höhe von `kopf` misst der
+Baustein selbst (`--kopf-hoehe` an der Hülle; nur breit, mit `rechtsFest` und `links`). `fest` und
+`rechtsFest` zusammen: beide Spalten stehen, die Seite scrollt kaum noch, nur rechts für sich. Schmal
+(unter 1000 px) ändert die Option nichts.
+
+Bedingungen für `fest` und `rechtsFest`:
+
+- Über `ZweiSpalten` steht in der Seite nichts außer dem Abstand oben (20 px unter dem sicheren
+  Bereich bzw. `--titelleiste`). Die Höhe der stehenden Spalte rechnet mit dieser Lage; steht etwas
+  darüber, ragt ihr Ende unter `--ueber-unten`, bis die Seite um dieses Stück gescrollt ist.
+- Kleben bricht, wenn ein Vorfahr `overflow` anders als `visible`/`clip` hat (auch
+  `overflow-x: hidden` an `body` oder `.seite`), oder `transform`, `filter` oder `contain` trägt.
+- Rechts wird `overflow-y: auto`, damit auch `overflow-x` nicht mehr sichtbar: Was seitlich mehr als
+  `--rechts-luft` hinausragt, wird abgeschnitten. Der Seitenrand der App sollte mindestens
+  `--rechts-luft` breit sein, sonst entsteht waagerechtes Scrollen.
+- Apps mit „Herunterziehen zum Abgleichen“: nicht starten, wenn der Finger in der rechten Spalte liegt
+  und deren `scrollTop` größer als 0 ist.

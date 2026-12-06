@@ -7,13 +7,21 @@
 	// Die Grenze steht auch in zweispalten.js (BREIT_AB, für Seiten, die breit anderes zeigen) –
 	// gleich halten. Gemeinsam für Reise-App und Tricount (Repo bausteine): unten bis über die
 	// Leiste (`--ueber-leiste`) bzw. das Schwebende (`--ueber-unten`) der App.
+	// Mit `rechtsFest` (seit 0.6.0) umgekehrt: links scrollt mit der Seite (lange Liste, Herunterziehen,
+	// Nachladen und der klebende Kopf der App hängen am Seiten-Scroll), rechts bleibt stehen – `kopf`
+	// steht dann über rechts und klebt mit. Passt rechts nicht auf den Bildschirm, scrollt die
+	// rechte Spalte für sich (bis über das Schwebende unten).
 	import type { Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { BREIT_AB } from './zweispalten.js';
 
 	let {
 		kopf,
 		links,
 		rechts,
-		fest = false
+		fest = false,
+		rechtsFest = false
 	}: {
 		kopf?: Snippet;
 		/** Ohne `links` bleibt die Seite einspaltig (z. B. ohne Reise oder Gruppe) */
@@ -21,11 +29,45 @@
 		rechts?: Snippet;
 		/** Links steht still in voller Höhe (Karte), rechts scrollt die Seite */
 		fest?: boolean;
+		/**
+		 * Rechts (mit `kopf` darüber) bleibt stehen, links scrollt die Seite; ist rechts länger als der
+		 * Bildschirm, scrollt die rechte Spalte für sich. Nur breit (ab 1000 px) und nur mit `links`.
+		 * Zusammen mit `fest` stehen beide Spalten (dann scrollt nur noch rechts für sich).
+		 */
+		rechtsFest?: boolean;
 	} = $props();
+
+	// Klebt rechts, steht es unter dem Kopf: dessen Höhe als --kopf-hoehe an die Hülle (schmal ist der
+	// Kopf `display: contents` und misst 0 – dort wird sie nicht gebraucht). Ändert sich die Höhe
+	// (auch beim ersten Messen), springt rechts sofort an die neue Stelle – gleiten soll es nur,
+	// wenn der kleine Titel der App (--titelleiste) erscheint.
+	// Gemessen wird nur, wenn rechts wirklich klebt: mit `rechtsFest`, mit `links` und breit
+	const breit = new MediaQuery(`min-width: ${BREIT_AB}px`);
+	const kopfMessen: Attachment<HTMLElement> = (element) => {
+		const huelle = element.parentElement;
+		if (!huelle) return;
+		const messen = () => {
+			const hoehe = `${element.offsetHeight}px`;
+			if (huelle.style.getPropertyValue('--kopf-hoehe') === hoehe) return;
+			huelle.dataset.ohneGleiten = '';
+			huelle.style.setProperty('--kopf-hoehe', hoehe);
+			void huelle.offsetHeight;
+			delete huelle.dataset.ohneGleiten;
+		};
+		const beobachter = new ResizeObserver(messen);
+		beobachter.observe(element);
+		messen();
+		return () => {
+			beobachter.disconnect();
+			huelle.style.removeProperty('--kopf-hoehe');
+		};
+	};
 </script>
 
-<div class="zwei-spalten" class:geteilt={!!links} class:fest>
-	{#if kopf}<div class="spalte-kopf">{@render kopf()}</div>{/if}
+<div class="zwei-spalten" class:geteilt={!!links} class:fest class:rechts-fest={rechtsFest}>
+	{#if kopf}<div class="spalte-kopf" {@attach rechtsFest && links && breit.current && kopfMessen}>
+			{@render kopf()}
+		</div>{/if}
 	{#if links}<div class="spalte-links">{@render links()}</div>{/if}
 	<div class="spalte-rechts">{@render rechts?.()}</div>
 </div>
@@ -53,7 +95,8 @@
 			align-items: start;
 		}
 
-		.zwei-spalten.geteilt.fest {
+		.zwei-spalten.geteilt.fest,
+		.zwei-spalten.geteilt.rechts-fest {
 			grid-template-areas: 'links kopf' 'links rechts';
 		}
 
@@ -98,8 +141,50 @@
 				height var(--dauer-klein, 0.2s) var(--feder, ease);
 		}
 
+		/* Rechts steht still: der Kopf oben wie der Inhalt (unter dem kleinen Titel, wenn er steht),
+		   darunter rechts mit eigener Höhe bis über das Schwebende unten. Rechts hat ringsum
+		   --rechts-luft Platz für Schatten (mit gleich großem negativem Rand, der Inhalt steht wie
+		   ohne), sonst schnitte die scrollende Spalte die Schatten der Karten ab. */
+		.geteilt.rechts-fest {
+			--spalte-oben: calc(env(safe-area-inset-top, 0px) + 20px + var(--titelleiste, 0px));
+			--rechts-luft-wert: var(--rechts-luft, 12px);
+			--rechts-oben: calc(
+				var(--spalte-oben) + var(--kopf-hoehe, 0px) + 16px - var(--rechts-luft-wert)
+			);
+		}
+
+		.geteilt.rechts-fest > .spalte-kopf {
+			position: sticky;
+			top: var(--spalte-oben);
+		}
+
+		.geteilt.rechts-fest > .spalte-rechts {
+			position: sticky;
+			top: var(--rechts-oben);
+			box-sizing: border-box;
+			max-height: calc(100dvh - var(--rechts-oben) - var(--ueber-leiste, var(--ueber-unten, 0px)));
+			margin: calc(-1 * var(--rechts-luft-wert));
+			padding: var(--rechts-luft-wert);
+			overflow-y: auto;
+			-webkit-overflow-scrolling: touch;
+		}
+
+		.geteilt.rechts-fest > .spalte-kopf,
+		.geteilt.rechts-fest > .spalte-rechts {
+			transition:
+				top var(--dauer-klein, 0.2s) var(--feder, ease),
+				max-height var(--dauer-klein, 0.2s) var(--feder, ease);
+		}
+
+		.geteilt.rechts-fest:global([data-ohne-gleiten]) > .spalte-kopf,
+		.geteilt.rechts-fest:global([data-ohne-gleiten]) > .spalte-rechts {
+			transition: none;
+		}
+
 		@media (prefers-reduced-motion: reduce) {
-			.fest > .spalte-links {
+			.fest > .spalte-links,
+			.geteilt.rechts-fest > .spalte-kopf,
+			.geteilt.rechts-fest > .spalte-rechts {
 				transition: none;
 			}
 		}
