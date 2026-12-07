@@ -7,7 +7,7 @@
 	// Die Grenze steht auch in zweispalten.js (BREIT_AB, für Seiten, die breit anderes zeigen) –
 	// gleich halten. Gemeinsam für Reise-App und Tricount (Repo bausteine): unten bis über die
 	// Leiste (`--ueber-leiste`) bzw. das Schwebende (`--ueber-unten`) der App.
-	// Mit `rechtsFest` (seit 0.6.0) umgekehrt: links scrollt mit der Seite (lange Liste, Herunterziehen,
+	// Mit `rechtsFest` (seit 0.6.0, Luft und Kinder seit 0.6.1) umgekehrt: links scrollt mit der Seite (lange Liste, Herunterziehen,
 	// Nachladen und der klebende Kopf der App hängen am Seiten-Scroll), rechts bleibt stehen – `kopf`
 	// steht dann über rechts und klebt mit. Passt rechts nicht auf den Bildschirm, scrollt die
 	// rechte Spalte für sich (bis über das Schwebende unten).
@@ -69,14 +69,20 @@
 			{@render kopf()}
 		</div>{/if}
 	{#if links}<div class="spalte-links">{@render links()}</div>{/if}
-	<div class="spalte-rechts">{@render rechts?.()}</div>
+	{#if rechtsFest}
+		<!-- Innere Hülle: hält die Kinder in voller Höhe, die Spalte scrollt -->
+		<div class="spalte-rechts"><div class="rechts-innen">{@render rechts?.()}</div></div>
+	{:else}
+		<div class="spalte-rechts">{@render rechts?.()}</div>
+	{/if}
 </div>
 
 <style>
 	.zwei-spalten,
 	.spalte-kopf,
 	.spalte-links,
-	.spalte-rechts {
+	.spalte-rechts,
+	.rechts-innen {
 		display: contents;
 	}
 
@@ -142,14 +148,19 @@
 		}
 
 		/* Rechts steht still: der Kopf oben wie der Inhalt (unter dem kleinen Titel, wenn er steht),
-		   darunter rechts mit eigener Höhe bis über das Schwebende unten. Rechts hat ringsum
-		   --rechts-luft Platz für Schatten (mit gleich großem negativem Rand, der Inhalt steht wie
-		   ohne), sonst schnitte die scrollende Spalte die Schatten der Karten ab. */
+		   darunter rechts mit eigener Höhe bis über das Schwebende unten. Rechts hat Luft für Schatten:
+		   rechts und unten --rechts-luft, links höchstens den leeren Spaltenabstand (24 px), oben
+		   --rechts-luft-oben (Standard: --rechts-luft, höchstens 16 px – der Abstand zum Kopf). So
+		   verdeckt die Luft weder die linke Spalte noch den Kopf, und gescrollter Inhalt gleitet nicht
+		   über den Kopf. Ein gleich großer negativer Rand hält den Inhalt an seiner Stelle, sonst
+		   schnitte die scrollende Spalte die Schatten der Karten ab. */
 		.geteilt.rechts-fest {
 			--spalte-oben: calc(env(safe-area-inset-top, 0px) + 20px + var(--titelleiste, 0px));
 			--rechts-luft-wert: var(--rechts-luft, 12px);
+			--rechts-luft-oben-wert: var(--rechts-luft-oben, min(var(--rechts-luft-wert), 16px));
+			--rechts-luft-links-wert: min(var(--rechts-luft-wert), 24px);
 			--rechts-oben: calc(
-				var(--spalte-oben) + var(--kopf-hoehe, 0px) + 16px - var(--rechts-luft-wert)
+				var(--spalte-oben) + var(--kopf-hoehe, 0px) + 16px - var(--rechts-luft-oben-wert)
 			);
 		}
 
@@ -163,10 +174,27 @@
 			top: var(--rechts-oben);
 			box-sizing: border-box;
 			max-height: calc(100dvh - var(--rechts-oben) - var(--ueber-leiste, var(--ueber-unten, 0px)));
-			margin: calc(-1 * var(--rechts-luft-wert));
-			padding: var(--rechts-luft-wert);
+			margin: calc(-1 * var(--rechts-luft-oben-wert)) calc(-1 * var(--rechts-luft-wert))
+				calc(-1 * var(--rechts-luft-wert)) calc(-1 * var(--rechts-luft-links-wert));
+			padding: var(--rechts-luft-oben-wert) var(--rechts-luft-wert) var(--rechts-luft-wert)
+				var(--rechts-luft-links-wert);
 			overflow-y: auto;
 			-webkit-overflow-scrolling: touch;
+		}
+
+		/* Trägt die Kinder wie sonst die Spalte selbst (Spalte mit 16 px Abstand), schrumpft aber nie:
+		   Die Spalte hat eine Höchsthöhe und scrollt, die Kinder (auch mit overflow: hidden) behalten
+		   ihre volle Höhe */
+		.geteilt.rechts-fest > .spalte-rechts > .rechts-innen {
+			display: flex;
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 16px;
+			min-width: 0;
+		}
+
+		.geteilt.rechts-fest > .spalte-rechts > .rechts-innen > :global(*) {
+			flex-shrink: 0;
 		}
 
 		.geteilt.rechts-fest > .spalte-kopf,

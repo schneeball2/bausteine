@@ -80,12 +80,23 @@ Seiten-Scroll. `kopf` steht dann (wie bei `fest`) über rechts und klebt mit. Ob
 ändert er sich, gleiten Kopf und rechts mit `--dauer-klein`/`--feder`). Ist rechts kurz, scrollen Rad
 und Finger über rechts die Seite wie bisher. Ist rechts länger als der Bildschirm, scrollt die rechte
 Spalte für sich und endet über `--ueber-leiste` bzw. `--ueber-unten`; am Ende geht es mit der Seite
-weiter. Damit Schatten der Karten nicht abgeschnitten werden, hat die rechte Spalte ringsum
-`--rechts-luft` (Standard 12 px) Innenabstand mit gleich großem negativem Rand – der Inhalt steht wie
-ohne, ragt aber so weit in den Spaltenabstand und in den Seitenrand. Die Höhe von `kopf` misst der
+weiter. Damit Schatten der Karten nicht abgeschnitten werden, hat die rechte Spalte Luft: Innenabstand
+mit gleich großem negativem Rand – der Inhalt steht wie ohne, die Spalte ragt aber so weit in den
+Spaltenabstand und in den Seitenrand (siehe Stellgrößen unten). Die Höhe von `kopf` misst der
 Baustein selbst (`--kopf-hoehe` an der Hülle; nur breit, mit `rechtsFest` und `links`). `fest` und
 `rechtsFest` zusammen: beide Spalten stehen, die Seite scrollt kaum noch, nur rechts für sich. Schmal
 (unter 1000 px) ändert die Option nichts.
+
+Stellgrößen der App für `rechtsFest` (seit 0.6.1; ohne Angabe wie 0.6.0):
+
+- `--rechts-luft` (Standard 12 px): Luft rechts und unten – so groß wie der Schatten der Kinder
+  hinausreicht (Unschärfe plus Versatz, z. B. 60 px für einen Schatten mit 50 px Unschärfe). Zur
+  linken Spalte hin höchstens der leere Spaltenabstand (24 px), damit die Luft nichts Klickbares der
+  linken Spalte verdeckt; ein Schatten, der weiter nach links reicht, wird dort abgeschnitten.
+- `--rechts-luft-oben` (Standard `--rechts-luft`, höchstens 16 px): Luft oben. Mehr als 16 px (der
+  Abstand zum Kopf) lässt gescrollten Inhalt über den unteren Teil des Kopfs gleiten; ein Schatten,
+  der weiter als 16 px nach oben reicht, wird deshalb oben am Rand der Spalte abgeschnitten (Schatten
+  mit Versatz nach unten fallen dort kaum auf).
 
 Bedingungen für `fest` und `rechtsFest`:
 
@@ -95,7 +106,12 @@ Bedingungen für `fest` und `rechtsFest`:
 - Kleben bricht, wenn ein Vorfahr `overflow` anders als `visible`/`clip` hat (auch
   `overflow-x: hidden` an `body` oder `.seite`), oder `transform`, `filter` oder `contain` trägt.
 - Rechts wird `overflow-y: auto`, damit auch `overflow-x` nicht mehr sichtbar: Was seitlich mehr als
-  `--rechts-luft` hinausragt, wird abgeschnitten. Der Seitenrand der App sollte mindestens
-  `--rechts-luft` breit sein, sonst entsteht waagerechtes Scrollen.
+  `--rechts-luft` hinausragt, wird abgeschnitten.
+- Seitenrand: Zwischen dem rechten Rand der Spalte und dem Bildschirmrand (Innenabstand der `.seite`
+  plus deren Außenabstand) muss mindestens `--rechts-luft` Platz sein, sonst entsteht waagerechtes
+  Scrollen.
+- Kinder der rechten Spalte schrumpfen nicht (seit 0.6.1; in 0.6.0 wurde ein Kind mit
+  `overflow: hidden` in einer scrollenden Spalte gestaucht): Mit `rechtsFest` liegen sie in einer
+  inneren Hülle `.rechts-innen` (Spalte mit 16 px Abstand, `flex-shrink: 0`).
 - Apps mit „Herunterziehen zum Abgleichen“: nicht starten, wenn der Finger in der rechten Spalte liegt
   und deren `scrollTop` größer als 0 ist.
