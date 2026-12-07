@@ -70,7 +70,7 @@
 		</div>{/if}
 	{#if links}<div class="spalte-links">{@render links()}</div>{/if}
 	{#if rechtsFest}
-		<!-- Innere Hülle: nimmt die Klicks, die Luft ringsum (für Schatten) lässt sie durch -->
+		<!-- Innere Hülle: hält die Kinder in voller Höhe, die Spalte scrollt -->
 		<div class="spalte-rechts"><div class="rechts-innen">{@render rechts?.()}</div></div>
 	{:else}
 		<div class="spalte-rechts">{@render rechts?.()}</div>
@@ -148,16 +148,17 @@
 		}
 
 		/* Rechts steht still: der Kopf oben wie der Inhalt (unter dem kleinen Titel, wenn er steht),
-		   darunter rechts mit eigener Höhe bis über das Schwebende unten. Rechts hat seitlich und unten
-		   --rechts-luft Platz für Schatten, oben --rechts-luft-oben (Standard: --rechts-luft, höchstens
-		   16 px – der Abstand zum Kopf; mehr ließe gescrollten Inhalt über den Kopf gleiten). Ein gleich
-		   großer negativer Rand hält den Inhalt an seiner Stelle, sonst schnitte die scrollende Spalte
-		   die Schatten der Karten ab. Die Luft nimmt keine Klicks (pointer-events), damit sie die
-		   linke Spalte und den Kopf darunter nicht verdeckt; die innere Hülle nimmt sie wieder. */
+		   darunter rechts mit eigener Höhe bis über das Schwebende unten. Rechts hat Luft für Schatten:
+		   rechts und unten --rechts-luft, links höchstens den leeren Spaltenabstand (24 px), oben
+		   --rechts-luft-oben (Standard: --rechts-luft, höchstens 16 px – der Abstand zum Kopf). So
+		   verdeckt die Luft weder die linke Spalte noch den Kopf, und gescrollter Inhalt gleitet nicht
+		   über den Kopf. Ein gleich großer negativer Rand hält den Inhalt an seiner Stelle, sonst
+		   schnitte die scrollende Spalte die Schatten der Karten ab. */
 		.geteilt.rechts-fest {
 			--spalte-oben: calc(env(safe-area-inset-top, 0px) + 20px + var(--titelleiste, 0px));
 			--rechts-luft-wert: var(--rechts-luft, 12px);
 			--rechts-luft-oben-wert: var(--rechts-luft-oben, min(var(--rechts-luft-wert), 16px));
+			--rechts-luft-links-wert: min(var(--rechts-luft-wert), 24px);
 			--rechts-oben: calc(
 				var(--spalte-oben) + var(--kopf-hoehe, 0px) + 16px - var(--rechts-luft-oben-wert)
 			);
@@ -174,11 +175,11 @@
 			box-sizing: border-box;
 			max-height: calc(100dvh - var(--rechts-oben) - var(--ueber-leiste, var(--ueber-unten, 0px)));
 			margin: calc(-1 * var(--rechts-luft-oben-wert)) calc(-1 * var(--rechts-luft-wert))
-				calc(-1 * var(--rechts-luft-wert));
-			padding: var(--rechts-luft-oben-wert) var(--rechts-luft-wert) var(--rechts-luft-wert);
+				calc(-1 * var(--rechts-luft-wert)) calc(-1 * var(--rechts-luft-links-wert));
+			padding: var(--rechts-luft-oben-wert) var(--rechts-luft-wert) var(--rechts-luft-wert)
+				var(--rechts-luft-links-wert);
 			overflow-y: auto;
 			-webkit-overflow-scrolling: touch;
-			pointer-events: none;
 		}
 
 		/* Trägt die Kinder wie sonst die Spalte selbst (Spalte mit 16 px Abstand), schrumpft aber nie:
@@ -190,7 +191,6 @@
 			flex-shrink: 0;
 			gap: 16px;
 			min-width: 0;
-			pointer-events: auto;
 		}
 
 		.geteilt.rechts-fest > .spalte-rechts > .rechts-innen > :global(*) {
