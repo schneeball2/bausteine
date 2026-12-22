@@ -10,7 +10,7 @@
 	// Aussehen aus den Tokens der App, ohne sie wie in Quitt: --kachelzeile-abstand (13px 16px),
 	// --kachelzeile-kachel (44px), --radius-kachel (12px), --kachelzeile-toenung (13%),
 	// --kachelzeile-titel-gewicht (700), --kachelzeile-wert-schrift/-gewicht/-groesse/-sperrung
-	// (Titelschrift, 800, --groesse-20, -0.01em), --kachelzeile-zweit-gewicht (600),
+	// (Titelschrift, 800, --groesse-20, -0.01em; Breite normal), --kachelzeile-zweit-gewicht (600),
 	// --kachelzeile-plus (--gruen), --kachelzeile-gedrueckt (--karte-2).
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
@@ -24,6 +24,7 @@
 		grund,
 		art = 'normal',
 		zweitPlus = false,
+		mehrzeilig = false,
 		neu = false,
 		neuText = 'neu',
 		href,
@@ -48,6 +49,8 @@
 		art?: 'normal' | 'leise' | 'plus';
 		/** Zweite Zeile grün */
 		zweitPlus?: boolean;
+		/** Titel bis zu zwei Zeilen, an der Silbe getrennt (lange Namen wie „Auslandskrankenversicherung“) */
+		mehrzeilig?: boolean;
 		/** Punkt am Eck der Kachel, für VoiceOver „, neu“ */
 		neu?: boolean;
 		neuText?: string;
@@ -61,11 +64,11 @@
 </script>
 
 {#snippet inhalt()}
-	<span class="kz-kachel" class:neu style:--farbe={farbe} style:--grund={grund}
+	<span class="kz-kachel" class:neu style:--kz-farbe={farbe} style:--kz-grund={grund}
 		>{@render symbol()}</span
 	>
 	<span class="kz-text">
-		<span class="kz-titel"
+		<span class="kz-titel" class:mehrzeilig
 			>{titel}{#if neu}<span class="kz-unsichtbar">, {neuText}</span>{/if}</span
 		>
 		{#if unter}<span class="kz-unter">{unter}</span>{/if}
@@ -127,10 +130,10 @@
 		width: var(--kachelzeile-kachel, 44px);
 		height: var(--kachelzeile-kachel, 44px);
 		border-radius: var(--radius-kachel, 12px);
-		color: var(--farbe);
+		color: var(--kz-farbe);
 		background: var(
-			--grund,
-			color-mix(in srgb, var(--farbe) var(--kachelzeile-toenung, 13%), transparent)
+			--kz-grund,
+			color-mix(in srgb, var(--kz-farbe) var(--kachelzeile-toenung, 13%), transparent)
 		);
 	}
 
@@ -170,6 +173,17 @@
 		white-space: nowrap;
 	}
 
+	.kz-titel.mehrzeilig {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		white-space: normal;
+		overflow-wrap: break-word;
+		-webkit-hyphens: auto;
+		hyphens: auto;
+	}
+
 	.kz-titel {
 		font-weight: var(--kachelzeile-titel-gewicht, 700);
 		font-size: var(--groesse-17, 17px);
@@ -194,6 +208,7 @@
 		font-family: var(--kachelzeile-wert-schrift, var(--schrift-titel));
 		font-weight: var(--kachelzeile-wert-gewicht, 800);
 		font-size: var(--kachelzeile-wert-groesse, var(--groesse-20, 20px));
+		font-stretch: var(--kachelzeile-wert-breite, normal);
 		font-variant-numeric: tabular-nums;
 		letter-spacing: var(--kachelzeile-wert-sperrung, -0.01em);
 	}
