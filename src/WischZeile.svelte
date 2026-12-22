@@ -85,7 +85,12 @@
 	let richtung: '' | 'waagerecht' | 'senkrecht' = '';
 	/** Klick nach dem Wischen (oder nach Tippen auf die offene Zeile) nicht als Öffnen werten */
 	let schluckenBis = 0;
-	/** Kurz nach einem Wischen: auch ein Klick auf „Löschen“ ist nur das Loslassen, kein Tippen */
+	/**
+	 * Kurz nach einem Wischen: auch ein Klick auf „Löschen“ ist nur das Loslassen, kein Tippen – aber
+	 * nur der Klick dieser Geste. Ein neues Berühren beendet es (`neueGeste`): Die Zeit misst
+	 * `hoch()`, wenn es läuft; ist das Handy beschäftigt, läuft es spät, und ein schon wartendes
+	 * echtes Tippen auf „Löschen“ fiel sonst in die 300 ms und ging verloren (Review 22.12.2026).
+	 */
 	let wischEnde = 0;
 	/** Inhalt nimmt kein Tippen an: solange offen und bis der Klick danach vorbei ist */
 	let gesperrt = $state(false);
@@ -279,6 +284,11 @@
 		}
 	}
 
+	/** Neues Berühren irgendwo in der Zeile (auch auf „Löschen“): der Klick danach gehört nicht mehr zum Wischen */
+	function neueGeste(e: PointerEvent) {
+		if (e.pointerType !== 'mouse') wischEnde = 0;
+	}
+
 	function klick(e: MouseEvent) {
 		// Endet ein Wischen über „Löschen“, darf das Loslassen nicht als Tippen darauf zählen – sonst
 		// löschte weites Wischen auch dort, wo nur Tippen löschen soll (durchwischen={false})
@@ -345,6 +355,7 @@
 	style:height={hoehe === null ? undefined : `${hoehe}px`}
 	bind:this={wurzel}
 	onclickcapture={klick}
+	onpointerdowncapture={neueGeste}
 	in:einblenden
 >
 	{#if versatz < 0 || offen || schliesst}
