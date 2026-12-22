@@ -3,12 +3,13 @@
 Gemeinsame Svelte-Bausteine für die eigenen Apps von Thomas (Reise-App, Kniffelblock und künftige).
 Nur Bedienelemente – keine Daten, keine Schlüssel.
 
-| Baustein                                   | Wofür                                                                        |
-| ------------------------------------------ | ---------------------------------------------------------------------------- |
-| `@schneeball2/bausteine/WischZeile.svelte` | Listenzeile: nach links wischen zeigt „Löschen“, durchwischen löscht         |
-| `@schneeball2/bausteine/herunterziehen`    | Blatt von unten zum Herunterziehen (Svelte-Attachment)                       |
-| `@schneeball2/bausteine/zurueckgeholt`     | „Rückgängig“ melden: die zurückgeholte Zeile gleitet auf                     |
-| `@schneeball2/bausteine/test/wischen`      | Gesten für Klicktests (Playwright): wischen, drücken, ziehen, zoomen, Finger |
+| Baustein                                     | Wofür                                                                        |
+| -------------------------------------------- | ---------------------------------------------------------------------------- |
+| `@schneeball2/bausteine/WischZeile.svelte`   | Listenzeile: nach links wischen zeigt „Löschen“, durchwischen löscht         |
+| `@schneeball2/bausteine/herunterziehen`      | Blatt von unten zum Herunterziehen (Svelte-Attachment)                       |
+| `@schneeball2/bausteine/zurueckgeholt`       | „Rückgängig“ melden: die zurückgeholte Zeile gleitet auf                     |
+| `@schneeball2/bausteine/test/wischen`        | Gesten für Klicktests (Playwright): wischen, drücken, ziehen, zoomen, Finger |
+| `@schneeball2/bausteine/GleitSegment.svelte` | Umschalter mit gleitender Pille (Reiter oder Auswahl), seit 0.7.0            |
 
 ## Einbinden
 
@@ -115,3 +116,26 @@ Bedingungen für `fest` und `rechtsFest`:
   inneren Hülle `.rechts-innen` (Spalte mit 16 px Abstand, `flex-shrink: 0`).
 - Apps mit „Herunterziehen zum Abgleichen“: nicht starten, wenn der Finger in der rechten Spalte liegt
   und deren `scrollTop` größer als 0 ist.
+
+## 0.7.0: GleitSegment, Marke der HeldAngabe über Tokens
+
+`GleitSegment` (aus Tricount, dort unverändert): Umschalter mit gleitender Pille – `punkte`
+(`{ id, name }[]`), `bind:wert`, `rolle` `tabs` (Reiter einer Seite: `tablist`/`tab`,
+`aria-selected`) oder `radio` (Auswahl im Formular: `radiogroup`/`radio`, `aria-checked`), `klein`,
+`label` (Name der Gruppe), `onwechsel`. Pfeiltasten wechseln, Pos1/Ende springen, nur der gewählte
+Teil ist per Tab erreichbar. Alle Teile gleich breit; nur `transform`, ohne Bewegung springt die
+Pille. Optik aus der App, ohne Angabe genau wie bisher in Tricount:
+
+| Token                  | Wofür                       | ohne Angabe                                                         |
+| ---------------------- | --------------------------- | ------------------------------------------------------------------- |
+| `--segment-grund`      | Fläche des Umschalters      | `--flaeche-2`                                                       |
+| `--segment-an`         | Pille                       | (muss die App setzen)                                               |
+| `--segment-schatten`   | Schatten der Pille          | `0 2px 10px rgb(var(--schatten-ton) / 0.14)`                        |
+| `--segment-gewicht`    | Schrift der Teile           | 600                                                                 |
+| `--segment-gewicht-an` | Schrift des gewählten Teils | 700                                                                 |
+| dazu                   | Größen, Ecken, Bewegung     | `--groesse-15`/`-14`, `--radius-rund`, `--dauer-antwort`, `--feder` |
+
+`HeldAngabe`: Die Marke („WANN“) nimmt seit 0.7.0 Tokens der App – `--held-marke-schrift`,
+`--held-marke-groesse`, `--held-marke-gewicht`, `--held-marke-sperrung`, `--held-marke-versalien`
+(Wert für `text-transform`, z. B. `none`), `--held-marke-deckkraft`. Ohne sie wie bisher:
+Schreibmaschinenschrift (`--schrift-mono`), 12 px, gesperrt 0,08em, Großbuchstaben, Deckkraft 0,85.
