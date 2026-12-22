@@ -3,13 +3,16 @@
 Gemeinsame Svelte-Bausteine für die eigenen Apps von Thomas (Reise-App, Kniffelblock und künftige).
 Nur Bedienelemente – keine Daten, keine Schlüssel.
 
-| Baustein                                     | Wofür                                                                        |
-| -------------------------------------------- | ---------------------------------------------------------------------------- |
-| `@schneeball2/bausteine/WischZeile.svelte`   | Listenzeile: nach links wischen zeigt „Löschen“, durchwischen löscht         |
-| `@schneeball2/bausteine/herunterziehen`      | Blatt von unten zum Herunterziehen (Svelte-Attachment)                       |
-| `@schneeball2/bausteine/zurueckgeholt`       | „Rückgängig“ melden: die zurückgeholte Zeile gleitet auf                     |
-| `@schneeball2/bausteine/test/wischen`        | Gesten für Klicktests (Playwright): wischen, drücken, ziehen, zoomen, Finger |
-| `@schneeball2/bausteine/GleitSegment.svelte` | Umschalter mit gleitender Pille (Reiter oder Auswahl), seit 0.7.0            |
+| Baustein                                     | Wofür                                                                         |
+| -------------------------------------------- | ----------------------------------------------------------------------------- |
+| `@schneeball2/bausteine/WischZeile.svelte`   | Listenzeile: nach links wischen zeigt „Löschen“, durchwischen löscht          |
+| `@schneeball2/bausteine/herunterziehen`      | Blatt von unten zum Herunterziehen (Svelte-Attachment)                        |
+| `@schneeball2/bausteine/zurueckgeholt`       | „Rückgängig“ melden: die zurückgeholte Zeile gleitet auf                      |
+| `@schneeball2/bausteine/test/wischen`        | Gesten für Klicktests (Playwright): wischen, drücken, ziehen, zoomen, Finger  |
+| `@schneeball2/bausteine/GleitSegment.svelte` | Umschalter mit gleitender Pille (Reiter oder Auswahl), seit 0.7.0             |
+| `@schneeball2/bausteine/KachelZeile.svelte`  | Zeile mit Symbolkachel, Titel, Unterzeile, rechts Wert groß, seit 0.8.0       |
+| `@schneeball2/bausteine/TagesGruppe.svelte`  | Ein Tag einer Liste: Kopf mit Summe, Zeilen als Karte, weich zu, seit 0.8.0   |
+| `@schneeball2/bausteine/zuklappen`           | Zu- und Aufklappen ohne Sprung (`out:zuklappen`, `in:aufklappen`), seit 0.8.0 |
 
 ## Einbinden
 
@@ -146,3 +149,17 @@ Pille. Optik aus der App, ohne Angabe genau wie bisher in Tricount:
 `--held-marke-groesse`, `--held-marke-gewicht`, `--held-marke-sperrung`, `--held-marke-versalien`
 (Wert für `text-transform`, z. B. `none`), `--held-marke-deckkraft`. Ohne sie wie bisher:
 Schreibmaschinenschrift (`--schrift-mono`), 12 px, gesperrt 0,08em, Großbuchstaben, Deckkraft 0,85.
+
+Seit 0.8.0 (aus Quitt): `KachelZeile` – Symbolkachel in einer Farbe (`farbe`, Fläche getönt; das
+Symbol als Snippet `symbol`, jede App hat ihr eigenes), Titel einzeilig mit „…“, leise Unterzeile,
+rechts `wert` groß und `zweit` leise (Text oder Snippet), `ende` ganz rechts (Chip, Knopf); `zeilen`
+begrenzt den Titel (1 mit „…“, 0 ganz). Mit
+`href` ein Link, mit `onclick` ein Knopf, sonst ein `div`. Ohne Tokens wie in Quitt; die App setzt
+`--kachelzeile-…` (Abstand, Kachel, Tönung, Gewichte, Schrift des Werts, Farbe beim Drücken).
+
+`TagesGruppe` – Kopf (`h2` nur mit dem Namen, Stil der App) und daneben rechts die fertige `summe`
+(kein eigener Bereich für VoiceOver), darunter `ul` mit der Klasse
+`karte` (Vorgabe `zeilenkarte` der App). Klappt weich zu (`weg`, `geloescht`) und gleitet nach
+„Rückgängig“ auf. `zuklappen` bringt die Übergänge dazu und für Zeilen mit `WischZeile`:
+`wischKlappt` (an `ontransitionrun` des `li`), `klappendNachfuehren`, `klappenGemeldet`. Dauer aus
+`--dauer-klein` (sonst 0,2 s).

@@ -1,6 +1,6 @@
 {
 	"name": "@schneeball2/bausteine",
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"description": "Gemeinsame Svelte-Bausteine für die eigenen Apps (Reise-App, Tricount, Kniffelblock)",
 	"type": "module",
 	"svelte": "./src/WischZeile.svelte",
@@ -43,6 +43,16 @@
 			"svelte": "./src/GleitSegment.svelte",
 			"default": "./src/GleitSegment.svelte"
 		},
+		"./KachelZeile.svelte": {
+			"types": "./src/KachelZeile.svelte",
+			"svelte": "./src/KachelZeile.svelte",
+			"default": "./src/KachelZeile.svelte"
+		},
+		"./TagesGruppe.svelte": {
+			"types": "./src/TagesGruppe.svelte",
+			"svelte": "./src/TagesGruppe.svelte",
+			"default": "./src/TagesGruppe.svelte"
+		},
 		"./zweispalten": {
 			"types": "./src/zweispalten.d.ts",
 			"default": "./src/zweispalten.js"
@@ -50,6 +60,10 @@
 		"./weitergeben": {
 			"types": "./src/weitergeben.d.ts",
 			"default": "./src/weitergeben.js"
+		},
+		"./zuklappen": {
+			"types": "./src/zuklappen.d.ts",
+			"default": "./src/zuklappen.js"
 		},
 		"./test/wischen": {
 			"types": "./src/test/wischen.d.ts",
