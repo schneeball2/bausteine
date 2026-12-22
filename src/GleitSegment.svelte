@@ -2,7 +2,8 @@
 	// GleitSegment (aus Tricount/Quitt, seit 0.7.0): Umschalter mit gleitender Pille (federt zum
 	// gewählten Teil) – als Reiter einer Seite (`rolle="tabs"`) oder als Auswahl in einem Formular
 	// (`rolle="radio"`, `klein`). Pfeiltasten wechseln (Pos1/Ende springen), nur der gewählte Teil
-	// ist per Tab erreichbar. `bind:wert` hält die Wahl, `onwechsel` meldet sie. Alle Teile gleich
+	// ist per Tab erreichbar. `bind:wert` hält die Wahl, `onwechsel` meldet sie; mit `gefuehrt`
+	// führt die App den Wert selbst (die Komponente ändert ihn nie, meldet nur). Alle Teile gleich
 	// breit, nur CSS-Bewegung (--i, --n), kein Messen; ohne Bewegung (reduced-motion) springt sie.
 	// Optik aus den Tokens der App (README): ohne Angabe genau wie in Tricount.
 	let {
@@ -12,7 +13,9 @@
 		klein = false,
 		label,
 		aus = false,
+		gefuehrt = false,
 		onwechsel,
+		class: klasse = '',
 		...rest
 	}: {
 		punkte: readonly { id: string; name: string }[];
@@ -25,25 +28,27 @@
 		label: string;
 		/** Alle Teile aus (z. B. solange etwas läuft); seit 0.7.0 */
 		aus?: boolean;
+		/** Die App führt `wert` selbst (ohne `bind:`): Tippen ruft nur `onwechsel`, die Pille bleibt,
+		 *  bis die App den neuen Wert hereingibt – lehnt sie ab, bleibt alles stehen; seit 0.7.0 */
+		gefuehrt?: boolean;
 		onwechsel?: (id: string) => void;
-		/** Weitere Attribute an die Hülle (z. B. `data-ansehen`, `class`) */
+		/** Klassen der Hülle (zu `gleit` dazu) */
+		class?: string;
+		/** Weitere Attribute an die Hülle (z. B. `data-ansehen`) */
 		[attr: string]: unknown;
 	} = $props();
 
-	const index = $derived(
-		Math.max(
-			0,
-			punkte.findIndex((p) => p.id === wert)
-		)
-	);
+	const gefunden = $derived(punkte.findIndex((p) => p.id === wert));
+	const index = $derived(Math.max(0, gefunden));
 
 	function waehlen(id: string) {
-		if (id === wert) return;
-		wert = id;
+		if (aus || id === wert) return;
+		if (!gefuehrt) wert = id;
 		onwechsel?.(id);
 	}
 
 	function taste(e: KeyboardEvent) {
+		if (aus) return;
 		const n = punkte.length;
 		const ziel =
 			e.key === 'ArrowRight' || e.key === 'ArrowDown'
@@ -65,7 +70,7 @@
 
 <div
 	{...rest}
-	class="gleit"
+	class={['gleit', klasse]}
 	class:klein
 	role={rolle === 'tabs' ? 'tablist' : rolle === 'radio' ? 'radiogroup' : 'group'}
 	aria-label={label}
@@ -83,7 +88,7 @@
 			aria-selected={rolle === 'tabs' ? p.id === wert : undefined}
 			aria-checked={rolle === 'radio' ? p.id === wert : undefined}
 			aria-pressed={rolle === 'gruppe' ? p.id === wert : undefined}
-			tabindex={rolle === 'gruppe' || p.id === wert ? 0 : -1}
+			tabindex={rolle === 'gruppe' || p.id === wert || (gefunden < 0 && p === punkte[0]) ? 0 : -1}
 			disabled={aus}
 			class:an={p.id === wert}
 			onclick={() => waehlen(p.id)}>{p.name}</button
