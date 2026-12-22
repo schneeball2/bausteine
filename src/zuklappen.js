@@ -1,7 +1,7 @@
 // Zuklappen und Aufklappen ohne Sprung (aus Quitt, seit 0.8.0): Ein Element wird weich so niedrig
 // wie nichts und nimmt dabei den Abstand (`gap`) seiner Liste und seine Trennlinie mit – wird es
 // danach entfernt, bewegt sich nichts mehr. Dauer aus `--dauer-klein` der App (sonst 0,2 s, wie
-// das Zusammenklappen in WischZeile). Mit „Bewegung reduzieren“ sofort, ohne Gleiten.
+// das Zusammenklappen in WischZeile), Kurve überall cubicOut. Mit „Bewegung reduzieren“ sofort, ohne Gleiten.
 import { cubicOut } from 'svelte/easing';
 import { geradeZurueckgeholt } from './zurueckgeholt.js';
 
@@ -110,7 +110,8 @@ export function jetztZuklappen(knoten) {
 		);
 	const animation = knoten.animate([stil(1), stil(0)], {
 		duration: klappDauer(),
-		easing: 'ease',
+		// dieselbe Kurve wie die Übergänge (cubicOut)
+		easing: 'cubic-bezier(0.33, 1, 0.68, 1)',
 		fill: 'forwards'
 	});
 	return () => {

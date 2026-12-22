@@ -152,11 +152,13 @@ Schreibmaschinenschrift (`--schrift-mono`), 12 px, gesperrt 0,08em, Großbuchsta
 
 Seit 0.8.0 (aus Quitt): `KachelZeile` – Symbolkachel in einer Farbe (`farbe`, Fläche getönt; das
 Symbol als Snippet `symbol`, jede App hat ihr eigenes), Titel einzeilig mit „…“, leise Unterzeile,
-rechts `wert` groß und `zweit` leise (Text oder Snippet), `ende` ganz rechts (Chip, Knopf). Mit
+rechts `wert` groß und `zweit` leise (Text oder Snippet), `ende` ganz rechts (Chip, Knopf); `zeilen`
+begrenzt den Titel (1 mit „…“, 0 ganz). Mit
 `href` ein Link, mit `onclick` ein Knopf, sonst ein `div`. Ohne Tokens wie in Quitt; die App setzt
 `--kachelzeile-…` (Abstand, Kachel, Tönung, Gewichte, Schrift des Werts, Farbe beim Drücken).
 
-`TagesGruppe` – Kopf (`h2`, Stil der App) mit fertiger `summe` rechts, darunter `ul` mit der Klasse
+`TagesGruppe` – Kopf (`h2` nur mit dem Namen, Stil der App) und daneben rechts die fertige `summe`
+(kein eigener Bereich für VoiceOver), darunter `ul` mit der Klasse
 `karte` (Vorgabe `zeilenkarte` der App). Klappt weich zu (`weg`, `geloescht`) und gleitet nach
 „Rückgängig“ auf. `zuklappen` bringt die Übergänge dazu und für Zeilen mit `WischZeile`:
 `wischKlappt` (an `ontransitionrun` des `li`), `klappendNachfuehren`, `klappenGemeldet`. Dauer aus

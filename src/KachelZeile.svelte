@@ -8,10 +8,14 @@
 	// `class`) landen an der Zeile.
 	//
 	// Aussehen aus den Tokens der App, ohne sie wie in Quitt: --kachelzeile-abstand (13px 16px),
-	// --kachelzeile-kachel (44px), --radius-kachel (12px), --kachelzeile-toenung (13%),
-	// --kachelzeile-titel-gewicht (700), --kachelzeile-wert-schrift/-gewicht/-groesse/-sperrung
-	// (Titelschrift, 800, --groesse-20, -0.01em; Breite normal), --kachelzeile-zweit-gewicht (600),
-	// --kachelzeile-plus (--gruen), --kachelzeile-gedrueckt (--karte-2).
+	// --kachelzeile-hoehe (Mindesthöhe, keine), --kachelzeile-kachel (44px), --kachelzeile-ecken
+	// (--radius-kachel, 12px), --kachelzeile-toenung (13%), --kachelzeile-titel-gewicht (700),
+	// --kachelzeile-unter-groesse (--groesse-14), --kachelzeile-leise-gewicht (600, Titel und Wert mit `art="leise"`),
+	// --kachelzeile-wert-schrift (--schrift-titel), --kachelzeile-wert-gewicht (800),
+	// --kachelzeile-wert-groesse (--groesse-20), --kachelzeile-wert-breite (normal, font-stretch),
+	// --kachelzeile-wert-sperrung (-0.01em), --kachelzeile-zweit-gewicht (600), --kachelzeile-plus
+	// (--gruen), --kachelzeile-gedrueckt (--karte-2). Farben der App (--text-2, --text-3, --akzent,
+	// --karte) mit festen Rückfallwerten.
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 
@@ -20,11 +24,11 @@
 		unter,
 		wert,
 		zweit,
-		farbe = 'var(--text-3)',
+		farbe = 'var(--text-3, #6b7069)',
 		grund,
 		art = 'normal',
 		zweitPlus = false,
-		mehrzeilig = false,
+		zeilen = 1,
 		neu = false,
 		neuText = 'neu',
 		href,
@@ -49,8 +53,11 @@
 		art?: 'normal' | 'leise' | 'plus';
 		/** Zweite Zeile grün */
 		zweitPlus?: boolean;
-		/** Titel bis zu zwei Zeilen, an der Silbe getrennt (lange Namen wie „Auslandskrankenversicherung“) */
-		mehrzeilig?: boolean;
+		/**
+		 * Höchstens so viele Zeilen Titel (1: einzeilig mit „…“; mehr: an der Silbe getrennt, danach
+		 * „…“; 0: ganz, z. B. „Auslandskrankenversicherung Joana und Thomas“)
+		 */
+		zeilen?: number;
 		/** Punkt am Eck der Kachel, für VoiceOver „, neu“ */
 		neu?: boolean;
 		neuText?: string;
@@ -68,7 +75,11 @@
 		>{@render symbol()}</span
 	>
 	<span class="kz-text">
-		<span class="kz-titel" class:mehrzeilig
+		<span
+			class="kz-titel"
+			class:umbruch={zeilen !== 1}
+			class:begrenzt={zeilen > 1}
+			style:--kz-zeilen={zeilen > 1 ? zeilen : undefined}
 			>{titel}{#if neu}<span class="kz-unsichtbar">, {neuText}</span>{/if}</span
 		>
 		{#if unter}<span class="kz-unter">{unter}</span>{/if}
@@ -101,6 +112,7 @@
 		gap: 12px;
 		width: 100%;
 		box-sizing: border-box;
+		min-height: var(--kachelzeile-hoehe, 0);
 		padding: var(--kachelzeile-abstand, 13px 16px);
 		border: 0;
 		background: none;
@@ -118,7 +130,7 @@
 
 	a.kachelzeile:active,
 	button.kachelzeile:active {
-		background: var(--kachelzeile-gedrueckt, var(--karte-2));
+		background: var(--kachelzeile-gedrueckt, var(--karte-2, rgb(0 0 0 / 0.05)));
 	}
 
 	.kz-kachel {
@@ -129,7 +141,7 @@
 		justify-content: center;
 		width: var(--kachelzeile-kachel, 44px);
 		height: var(--kachelzeile-kachel, 44px);
-		border-radius: var(--radius-kachel, 12px);
+		border-radius: var(--kachelzeile-ecken, var(--radius-kachel, 12px));
 		color: var(--kz-farbe);
 		background: var(
 			--kz-grund,
@@ -145,8 +157,8 @@
 		width: 12px;
 		height: 12px;
 		border-radius: 50%;
-		background: var(--akzent);
-		box-shadow: 0 0 0 2.5px var(--karte);
+		background: var(--akzent, #2f7d4f);
+		box-shadow: 0 0 0 2.5px var(--karte, #fff);
 	}
 
 	.kz-unsichtbar {
@@ -173,15 +185,19 @@
 		white-space: nowrap;
 	}
 
-	.kz-titel.mehrzeilig {
-		display: -webkit-box;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
+	/* Mehr als eine Zeile: an der Silbe getrennt (lang der Seite), sonst Wortumbruch */
+	.kz-titel.umbruch {
 		white-space: normal;
 		overflow-wrap: break-word;
 		-webkit-hyphens: auto;
 		hyphens: auto;
+	}
+
+	.kz-titel.begrenzt {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: var(--kz-zeilen);
+		line-clamp: var(--kz-zeilen);
 	}
 
 	.kz-titel {
@@ -190,8 +206,8 @@
 	}
 
 	.kz-unter {
-		font-size: var(--groesse-14, 14px);
-		color: var(--text-3);
+		font-size: var(--kachelzeile-unter-groesse, var(--groesse-14, 14px));
+		color: var(--text-3, #6b7069);
 	}
 
 	.kz-rechts {
@@ -205,7 +221,7 @@
 	}
 
 	.kz-wert {
-		font-family: var(--kachelzeile-wert-schrift, var(--schrift-titel));
+		font-family: var(--kachelzeile-wert-schrift, var(--schrift-titel, inherit));
 		font-weight: var(--kachelzeile-wert-gewicht, 800);
 		font-size: var(--kachelzeile-wert-groesse, var(--groesse-20, 20px));
 		font-stretch: var(--kachelzeile-wert-breite, normal);
@@ -214,25 +230,25 @@
 	}
 
 	.kz-zweit {
-		font-family: var(--schrift);
+		font-family: var(--schrift, inherit);
 		font-variant-numeric: tabular-nums;
 		font-size: var(--groesse-13, 13px);
 		font-weight: var(--kachelzeile-zweit-gewicht, 600);
-		color: var(--text-3);
+		color: var(--text-3, #6b7069);
 	}
 
 	.kz-zweit.plus,
 	.plus .kz-wert {
-		color: var(--kachelzeile-plus, var(--gruen));
+		color: var(--kachelzeile-plus, var(--gruen, #2e7d32));
 	}
 
 	.leise .kz-titel {
-		color: var(--text-2);
-		font-weight: 600;
+		color: var(--text-2, #4a4f49);
+		font-weight: var(--kachelzeile-leise-gewicht, 600);
 	}
 
 	.leise .kz-wert {
-		font-weight: 600;
-		color: var(--text-3);
+		font-weight: var(--kachelzeile-leise-gewicht, 600);
+		color: var(--text-3, #6b7069);
 	}
 </style>

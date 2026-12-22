@@ -27,7 +27,7 @@
 	// `--wisch-flaeche` (sonst `--karte`), `--wisch-linie` (sonst `--rand`), `--wisch-rot`.
 	// Mit `pruefen` fragt die Zeile vorher, ob gelöscht werden darf (Grund zeigen, Rückfrage) –
 	// solange steht sie noch da; `false` lässt sie zurückgleiten, ohne zu klappen (seit 0.2.0).
-	import { onDestroy, type Snippet } from 'svelte';
+	import { onDestroy, tick, type Snippet } from 'svelte';
 	import { geradeZurueckgeholt } from './zurueckgeholt.js';
 
 	let {
@@ -154,6 +154,11 @@
 			await new Promise((fertig) => setTimeout(fertig, 180));
 			// Zusammenklappen, damit die Liste nicht springt
 			hoehe = wurzel.offsetHeight;
+			// Die feste Höhe erst ins Layout bringen, dann auf 0: Sonst fasst Chromium beide Werte
+			// in einem Stilschritt zusammen, startet keinen Übergang und die Zeile springt weg
+			// (seit 0.8.0; die App erfährt das Zuklappen über transitionrun – zuklappen.js)
+			await tick();
+			void wurzel.offsetHeight;
 			await new Promise((fertig) => requestAnimationFrame(() => fertig(null)));
 			hoehe = 0;
 			await new Promise((fertig) => setTimeout(fertig, 200));
