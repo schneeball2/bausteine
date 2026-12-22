@@ -1,6 +1,6 @@
 {
 	"name": "@schneeball2/bausteine",
-	"version": "0.6.1",
+	"version": "0.7.0",
 	"description": "Gemeinsame Svelte-Bausteine für die eigenen Apps (Reise-App, Tricount, Kniffelblock)",
 	"type": "module",
 	"svelte": "./src/WischZeile.svelte",
@@ -37,6 +37,11 @@
 			"types": "./src/HeldAngabe.svelte",
 			"svelte": "./src/HeldAngabe.svelte",
 			"default": "./src/HeldAngabe.svelte"
+		},
+		"./GleitSegment.svelte": {
+			"types": "./src/GleitSegment.svelte",
+			"svelte": "./src/GleitSegment.svelte",
+			"default": "./src/GleitSegment.svelte"
 		},
 		"./zweispalten": {
 			"types": "./src/zweispalten.d.ts",
