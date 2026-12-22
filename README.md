@@ -163,3 +163,11 @@ begrenzt den Titel (1 mit „…“, 0 ganz). Mit
 „Rückgängig“ auf. `zuklappen` bringt die Übergänge dazu und für Zeilen mit `WischZeile`:
 `wischKlappt` (an `ontransitionrun` des `li`), `klappendNachfuehren`, `klappenGemeldet`. Dauer aus
 `--dauer-klein` (sonst 0,2 s).
+
+## 0.8.1: WischZeile – Tippen auf „Löschen“ gleich nach dem Wischen
+
+Nach einem Wischen schluckt `WischZeile` 300 ms lang den Klick, damit das Loslassen über „Löschen“
+nicht als Tippen darauf zählt. Seit 0.8.1 nur noch den Klick dieser Geste: Ein neues Berühren in der
+Zeile beendet das. Vorher hing es nur an der Uhr – lief `hoch()` spät (Handy beschäftigt, Klicktest
+unter Last), fiel ein schon wartendes echtes Tippen auf „Löschen“ in das Fenster und ging verloren
+(Review der Reise-App, 22.12.2026).
