@@ -122,7 +122,9 @@ Bedingungen für `fest` und `rechtsFest`:
 `GleitSegment` (aus Tricount, dort unverändert): Umschalter mit gleitender Pille – `punkte`
 (`{ id, name }[]`), `bind:wert`, `rolle` `tabs` (Reiter einer Seite: `tablist`/`tab`,
 `aria-selected`) oder `radio` (Auswahl im Formular: `radiogroup`/`radio`, `aria-checked`), `klein`,
-`label` (Name der Gruppe), `onwechsel`. Pfeiltasten wechseln, Pos1/Ende springen, nur der gewählte
+`label` (Name der Gruppe), `onwechsel`, `aus` (alle Teile aus). Dazu `rolle="gruppe"`: Knöpfe mit
+`aria-pressed` in einer `group`, alle per Tab erreichbar (für Apps, deren Klicktests so prüfen). Weitere
+Attribute (z. B. `data-ansehen`) landen an der Hülle. Pfeiltasten wechseln, Pos1/Ende springen, nur der gewählte
 Teil ist per Tab erreichbar. Alle Teile gleich breit; nur `transform`, ohne Bewegung springt die
 Pille. Optik aus der App, ohne Angabe genau wie bisher in Tricount:
 

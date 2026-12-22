@@ -11,15 +11,23 @@
 		rolle = 'radio',
 		klein = false,
 		label,
-		onwechsel
+		aus = false,
+		onwechsel,
+		...rest
 	}: {
 		punkte: readonly { id: string; name: string }[];
 		wert: string;
-		rolle?: 'tabs' | 'radio';
+		/** tabs: Reiter einer Seite; radio: Auswahl im Formular; gruppe: Knöpfe mit `aria-pressed`
+		 *  (role group, alle per Tab erreichbar – für Apps, die so prüfen; seit 0.7.0) */
+		rolle?: 'tabs' | 'radio' | 'gruppe';
 		klein?: boolean;
 		/** Name der Gruppe für VoiceOver („Ansicht“, „Aufteilung“) */
 		label: string;
+		/** Alle Teile aus (z. B. solange etwas läuft); seit 0.7.0 */
+		aus?: boolean;
 		onwechsel?: (id: string) => void;
+		/** Weitere Attribute an die Hülle (z. B. `data-ansehen`, `class`) */
+		[attr: string]: unknown;
 	} = $props();
 
 	const index = $derived(
@@ -56,9 +64,10 @@
 </script>
 
 <div
+	{...rest}
 	class="gleit"
 	class:klein
-	role={rolle === 'tabs' ? 'tablist' : 'radiogroup'}
+	role={rolle === 'tabs' ? 'tablist' : rolle === 'radio' ? 'radiogroup' : 'group'}
 	aria-label={label}
 	tabindex="-1"
 	style:--n={punkte.length}
@@ -70,10 +79,12 @@
 		<button
 			type="button"
 			data-id={p.id}
-			role={rolle === 'tabs' ? 'tab' : 'radio'}
+			role={rolle === 'tabs' ? 'tab' : rolle === 'radio' ? 'radio' : undefined}
 			aria-selected={rolle === 'tabs' ? p.id === wert : undefined}
 			aria-checked={rolle === 'radio' ? p.id === wert : undefined}
-			tabindex={p.id === wert ? 0 : -1}
+			aria-pressed={rolle === 'gruppe' ? p.id === wert : undefined}
+			tabindex={rolle === 'gruppe' || p.id === wert ? 0 : -1}
+			disabled={aus}
 			class:an={p.id === wert}
 			onclick={() => waehlen(p.id)}>{p.name}</button
 		>
