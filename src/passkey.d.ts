@@ -25,7 +25,7 @@ export type PasskeyErgebnis =
 	| { art: 'fehler'; text: string };
 
 export interface PasskeyAnmeldung {
-	/** Beim Einhängen des Formulars; → beim Aushängen aufrufen */
+	/** Beim Einhängen des Formulars; → beim Aushängen aufrufen (beendet auch eine offene Abfrage) */
 	starten(): () => void;
 	/**
 	 * Direkt im Tippen aufrufen (kein await davor). `uebernehmen` bekommt die Antwort des Servers und meldet
@@ -39,7 +39,7 @@ export declare const GERAET_FRAGEN_MS: number;
 export declare const NEUE_CHALLENGE_MS: number;
 /** Kann dieses Gerät mit Passkey anmelden? Fragt die Fähigkeit, nie den Namen des Geräts */
 export declare function passkeyMoeglich(w?: PasskeyBrowser): Promise<boolean>;
-/** Weggewischt oder kein Passkey gewählt? */
+/** Weggewischt, kein Passkey gewählt oder das Formular ist weg? */
 export declare function abgebrochen(e: unknown): boolean;
 /** Fehler in Worten; bei 400, 403 und 503 der Satz des Servers (`status`, `message`) */
 export declare function passkeyFehler(e: unknown): string;

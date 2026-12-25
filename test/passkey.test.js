@@ -19,7 +19,7 @@ function aufbau({ kann = async () => true, get, senden } = {}) {
 			credentials: {
 				get: (o) => {
 					ablauf.push(`get ${o.publicKey.challenge}`);
-					return get ? get() : Promise.resolve({ toJSON: () => ({ id: 'x' }) });
+					return get ? get(o) : Promise.resolve({ toJSON: () => ({ id: 'x' }) });
 				}
 			}
 		},
@@ -88,6 +88,19 @@ describe('passkey', () => {
 		});
 		void a.p.tippen(() => {});
 		assert.deepEqual(a.ablauf, ['optionen-anmelden', 'get c1', 'optionen-anmelden', 'get c2']);
+	});
+
+	it('Formular verschwindet während der Abfrage: sie endet, nichts wird angemeldet oder geholt', async () => {
+		const a = aufbau({
+			get: ({ signal }) =>
+				new Promise((_, nein) => signal.addEventListener('abort', () => nein(signal.reason)))
+		});
+		const ende = a.p.starten();
+		await ruhe();
+		const laeuft = a.p.tippen(() => assert.fail('nicht angemeldet'));
+		ende();
+		assert.deepEqual(await laeuft, { art: 'abgebrochen' });
+		assert.deepEqual(a.ablauf, ['optionen-anmelden', 'get c1']);
 	});
 
 	it('lehnt die App ab, kommt ihr Satz; hängt das Netz danach, trotzdem nach 2 Sekunden', async () => {

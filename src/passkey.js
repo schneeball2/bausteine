@@ -41,7 +41,8 @@ export async function passkeyMoeglich(w = globalThis) {
 
 /** @param {unknown} e */
 export function abgebrochen(e) {
-	return /** @type {{ name?: unknown } | null} */ (e)?.name === 'NotAllowedError';
+	const name = /** @type {{ name?: unknown } | null} */ (e)?.name;
+	return name === 'NotAllowedError' || name === 'AbortError';
 }
 
 /** @param {unknown} e */
@@ -71,6 +72,8 @@ export function passkeyAnmeldung({ senden, stand, w = globalThis }) {
 	let aus = false;
 	let finger = false;
 	let wegDanach = false;
+	/** Beendet die Abfrage des Geräts, wenn das Formular verschwindet */
+	let abfrage = new AbortController();
 
 	/** @param {Partial<import('./passkey').PasskeyStand>} neu */
 	function setzen(neu) {
@@ -135,6 +138,7 @@ export function passkeyAnmeldung({ senden, stand, w = globalThis }) {
 			});
 			return () => {
 				aus = true;
+				abfrage.abort();
 				clearInterval(uhr);
 				clearTimeout(loslassen);
 				d?.removeEventListener('pointerdown', auf, true);
@@ -154,7 +158,9 @@ export function passkeyAnmeldung({ senden, stand, w = globalThis }) {
 			}
 			try {
 				// Kein await vor get(): nur direkt beim Tippen
+				abfrage = new AbortController();
 				const anfrage = w.navigator?.credentials?.get({
+					signal: abfrage.signal,
 					publicKey: statik(w).parseRequestOptionsFromJSON(o.json)
 				});
 				setzen({ laeuft: true });
@@ -164,7 +170,7 @@ export function passkeyAnmeldung({ senden, stand, w = globalThis }) {
 				return { art: 'angemeldet' };
 			} catch (e) {
 				// Erst die neue Challenge, dann die Meldung – wer gleich wieder tippt, kommt durch
-				await mitFrist(holen(), NEUE_CHALLENGE_MS);
+				if (!aus) await mitFrist(holen(), NEUE_CHALLENGE_MS);
 				return abgebrochen(e) ? { art: 'abgebrochen' } : { art: 'fehler', text: passkeyFehler(e) };
 			} finally {
 				setzen({ laeuft: false });
