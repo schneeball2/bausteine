@@ -4,9 +4,20 @@
 //
 // Safari verlangt für get() ein direktes Tippen: Die Optionen (Challenge) liegen deshalb schon bereit, und
 // `tippen` ruft get() ohne ein await davor.
+//
+// Mit `vorschlag` bietet der Browser den Passkey zusätzlich im Feld an (Autofill, „conditional mediation“).
+// Diese Abfrage wartet still, bis jemand dort wählt. Es läuft immer nur eine: `tippen`, `ruhen` und das Ende
+// des Formulars brechen die wartende ab. Beide Wege teilen sich eine Challenge: Verbraucht ist sie erst, wenn
+// eine Antwort an den Server geht, und eine abgebrochene Abfrage sendet nichts.
 
 /** Eine Challenge gilt beim Server 5 Minuten – nach 4 Minuten neu holen */
 export const OPTIONEN_MS = 4 * 60 * 1000;
+/** So lange nimmt der Server eine Challenge an */
+const CHALLENGE_MS = 5 * 60 * 1000;
+/** Neue Optionen kamen nicht (Netz weg): So bald noch einmal, dann ist die alte Challenge noch gültig */
+const NOCHMAL_MS = 30 * 1000;
+/** Endet die wartende Abfrage schneller, hat niemand abgebrochen: nicht gleich wieder beginnen (Schleife) */
+const SOFORT_ZU_ENDE_MS = 1000;
 /** So lange wartet das Formular höchstens auf die Antwort des Geräts, ob es Passkeys kann */
 export const GERAET_FRAGEN_MS = 200;
 /** Nach einem Fehlversuch höchstens so lange auf die neue Challenge warten, dann kommt die Meldung */
@@ -39,6 +50,15 @@ export async function passkeyMoeglich(w = globalThis) {
 	}
 }
 
+/** Kann der Browser Passkeys im Feld vorschlagen? @param {PasskeyBrowser} w */
+async function vorschlagMoeglich(w) {
+	try {
+		return (await statik(w)?.isConditionalMediationAvailable?.()) === true;
+	} catch {
+		return false;
+	}
+}
+
 /** @param {unknown} e */
 export function abgebrochen(e) {
 	const name = /** @type {{ name?: unknown } | null} */ (e)?.name;
@@ -64,7 +84,7 @@ const mitFrist = (versprechen, ms) =>
 	Promise.race([versprechen, new Promise((ok) => setTimeout(ok, ms))]);
 
 /** @type {typeof import('./passkey').passkeyAnmeldung} */
-export function passkeyAnmeldung({ senden, stand, w = globalThis }) {
+export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 	/** @type {import('./passkey').PasskeyStand} */
 	let jetzt = { gefragt: false, zeigen: false, bereit: false, laeuft: false };
 	/** @type {{ json: unknown, geholt: number } | null} */
@@ -74,6 +94,16 @@ export function passkeyAnmeldung({ senden, stand, w = globalThis }) {
 	let wegDanach = false;
 	/** Beendet die Abfrage des Geräts, wenn das Formular verschwindet */
 	let abfrage = new AbortController();
+	/** Die wartende Abfrage (Vorschlag im Feld) @type {{ steuer: AbortController, optionen: object } | null} */
+	let wartend = null;
+	let kannVorschlagen = false;
+	let ruht = false;
+	let angemeldet = false;
+	/** @type {ReturnType<typeof setTimeout> | undefined} */
+	let nochmal;
+
+	/** @param {{ geholt: number } | null} o @param {number} ms */
+	const juenger = (o, ms) => !!o && Date.now() - o.geholt < ms;
 
 	/** @param {Partial<import('./passkey').PasskeyStand>} neu */
 	function setzen(neu) {
@@ -86,19 +116,94 @@ export function passkeyAnmeldung({ senden, stand, w = globalThis }) {
 		else setzen({ zeigen: false });
 	}
 
+	function wartenEnde() {
+		const w = wartend;
+		wartend = null;
+		w?.steuer.abort();
+	}
+
+	/** Im Feld vorschlagen, wenn nichts anderes läuft; mit neuen Optionen löst die neue Abfrage die alte ab */
+	function warten() {
+		const o = optionen;
+		if (!vorschlag || !kannVorschlagen || aus || ruht || angemeldet || jetzt.laeuft) return;
+		if (!o || !juenger(o, OPTIONEN_MS) || wartend?.optionen === o) return;
+		wartenEnde();
+		const diese = (wartend = { steuer: new AbortController(), optionen: o });
+		const seit = Date.now();
+		const zuEnde = () => {
+			if (wartend !== diese) return;
+			wartend = null;
+			// Weggewischt: Der Vorschlag soll gleich wieder da sein, die Challenge ist unverbraucht
+			if (Date.now() - seit >= SOFORT_ZU_ENDE_MS) warten();
+		};
+		/** @type {Promise<unknown> | undefined} */
+		let anfrage;
+		try {
+			anfrage = w.navigator?.credentials?.get({
+				mediation: 'conditional',
+				signal: diese.steuer.signal,
+				publicKey: statik(w).parseRequestOptionsFromJSON(o.json)
+			});
+		} catch {
+			// wie ohne Vorschlag
+		}
+		Promise.resolve(anfrage).then((passkey) => {
+			// Inzwischen abgebrochen: Nichts davon geht an den Server
+			if (wartend !== diese) return;
+			if (!passkey) return zuEnde();
+			wartend = null;
+			optionen = null;
+			if (!juenger(o, CHALLENGE_MS)) {
+				void holen();
+				vorschlag.ergebnis({ art: 'fehler', text: 'Bitte gleich noch einmal versuchen.' });
+				return;
+			}
+			setzen({ laeuft: true });
+			void abschliessen(passkey, vorschlag.uebernehmen).then(vorschlag.ergebnis);
+		}, zuEnde);
+	}
+
+	/**
+	 * Nach get(), für beide Wege: an den Server, dann übernimmt die App
+	 * @param {unknown} anfrage @param {(antwort: any) => void | Promise<void>} uebernehmen
+	 * @returns {Promise<import('./passkey').PasskeyErgebnis>}
+	 */
+	async function abschliessen(anfrage, uebernehmen) {
+		try {
+			const passkey = /** @type {{ toJSON(): unknown } | null} */ (await anfrage);
+			if (!passkey) throw Object.assign(new Error(), { name: 'NotAllowedError' });
+			await uebernehmen(await senden('anmelden', { antwort: passkey.toJSON() }));
+			angemeldet = true;
+			return { art: 'angemeldet' };
+		} catch (e) {
+			// Erst die neue Challenge, dann die Meldung – wer gleich wieder tippt, kommt durch
+			if (!aus) await mitFrist(holen(), NEUE_CHALLENGE_MS);
+			return abgebrochen(e) ? { art: 'abgebrochen' } : { art: 'fehler', text: passkeyFehler(e) };
+		} finally {
+			setzen({ laeuft: false });
+			warten();
+		}
+	}
+
 	async function holen(erstes = false) {
+		clearTimeout(nochmal);
+		const geholt = Date.now();
 		try {
 			const json = await senden('optionen-anmelden', {});
 			// Leere oder fremde Antwort (kein solcher Weg): wie nicht eingerichtet
 			if (typeof json?.challenge !== 'string') throw Object.assign(new Error(), { status: 503 });
-			optionen = { json, geholt: Date.now() };
+			optionen = { json, geholt };
 			setzen({ bereit: true });
+			warten();
 		} catch (e) {
 			optionen = null;
 			// Der Server kann es nicht, oder gleich beim ersten Mal keine Antwort: mit Passwort. Fehlt später nur
 			// kurz das Netz (App kommt gerade nach vorn), bleibt der Knopf; Tippen holt dann neue Optionen.
 			const status = /** @type {{ status?: unknown } | null} */ (e)?.status;
-			if (erstes || status === 503 || status === 404) weg();
+			const nie = status === 503 || status === 404;
+			if (erstes || nie) weg();
+			if (nie) wartenEnde();
+			else if (vorschlag && !aus) nochmal = setTimeout(() => void holen(), NOCHMAL_MS);
 		}
 	}
 
@@ -122,6 +227,12 @@ export function passkeyAnmeldung({ senden, stand, w = globalThis }) {
 				}, KLICK_KOMMT_MS);
 			};
 			const d = w.document;
+			// Im Hintergrund stehen die Uhren: Zurück in der App ist die Challenge vielleicht abgelaufen
+			const wieder = () => {
+				if (d?.visibilityState === 'visible' && jetzt.zeigen && !jetzt.laeuft)
+					if (!juenger(optionen, OPTIONEN_MS)) void holen();
+			};
+			if (vorschlag) d?.addEventListener('visibilitychange', wieder);
 			d?.addEventListener('pointerdown', auf, true);
 			d?.addEventListener('pointerup', ab, true);
 			d?.addEventListener('pointercancel', ab, true);
@@ -132,6 +243,11 @@ export function passkeyAnmeldung({ senden, stand, w = globalThis }) {
 				setzen({ gefragt: true, zeigen: true });
 				void holen(true);
 				uhr = setInterval(() => void holen(), OPTIONEN_MS);
+				if (vorschlag)
+					void vorschlagMoeglich(w).then((geht) => {
+						kannVorschlagen = geht;
+						warten();
+					});
 			});
 			void mitFrist(gefragt, GERAET_FRAGEN_MS).then(() => {
 				if (!jetzt.gefragt) setzen({ gefragt: true });
@@ -139,7 +255,10 @@ export function passkeyAnmeldung({ senden, stand, w = globalThis }) {
 			return () => {
 				aus = true;
 				abfrage.abort();
+				wartenEnde();
+				clearTimeout(nochmal);
 				clearInterval(uhr);
+				d?.removeEventListener('visibilitychange', wieder);
 				clearTimeout(loslassen);
 				d?.removeEventListener('pointerdown', auf, true);
 				d?.removeEventListener('pointerup', ab, true);
@@ -152,29 +271,32 @@ export function passkeyAnmeldung({ senden, stand, w = globalThis }) {
 			const o = optionen;
 			// Eine Challenge gilt einmal
 			optionen = null;
-			if (!o || Date.now() - o.geholt >= OPTIONEN_MS) {
+			if (!o || !juenger(o, OPTIONEN_MS)) {
 				void holen();
 				return { art: 'fehler', text: 'Bitte gleich noch einmal tippen.' };
 			}
+			// Nie zwei Abfragen: erst die wartende beenden, im selben Tippen dann diese
+			wartenEnde();
+			/** @type {Promise<unknown> | undefined} */
+			let anfrage;
 			try {
 				// Kein await vor get(): nur direkt beim Tippen
 				abfrage = new AbortController();
-				const anfrage = w.navigator?.credentials?.get({
+				anfrage = w.navigator?.credentials?.get({
 					signal: abfrage.signal,
 					publicKey: statik(w).parseRequestOptionsFromJSON(o.json)
 				});
-				setzen({ laeuft: true });
-				const passkey = /** @type {{ toJSON(): unknown } | null} */ (await anfrage);
-				if (!passkey) throw Object.assign(new Error(), { name: 'NotAllowedError' });
-				await uebernehmen(await senden('anmelden', { antwort: passkey.toJSON() }));
-				return { art: 'angemeldet' };
 			} catch (e) {
-				// Erst die neue Challenge, dann die Meldung – wer gleich wieder tippt, kommt durch
-				if (!aus) await mitFrist(holen(), NEUE_CHALLENGE_MS);
-				return abgebrochen(e) ? { art: 'abgebrochen' } : { art: 'fehler', text: passkeyFehler(e) };
-			} finally {
-				setzen({ laeuft: false });
+				anfrage = Promise.reject(e);
 			}
+			setzen({ laeuft: true });
+			return abschliessen(anfrage, uebernehmen);
+		},
+
+		ruhen(an) {
+			ruht = an;
+			if (an) wartenEnde();
+			else warten();
 		}
 	};
 }

@@ -7,23 +7,27 @@ import { OPTIONEN_MS, passkeyAnmeldung, passkeyFehler, passkeyMoeglich } from '.
 const ruhe = () => new Promise((ok) => setImmediate(ok));
 const fehler = (status, message = '') => Object.assign(new Error(message), { status });
 
-function aufbau({ kann = async () => true, get, senden } = {}) {
+function aufbau({ kann = async () => true, get, senden, vorschlag, imFeld } = {}) {
 	const ablauf = [];
 	const hoerer = {};
 	const w = {
 		PublicKeyCredential: Object.assign(function () {}, {
 			parseRequestOptionsFromJSON: (o) => o,
-			isUserVerifyingPlatformAuthenticatorAvailable: kann
+			isUserVerifyingPlatformAuthenticatorAvailable: kann,
+			...(imFeld ? { isConditionalMediationAvailable: imFeld } : {})
 		}),
 		navigator: {
 			credentials: {
 				get: (o) => {
-					ablauf.push(`get ${o.publicKey.challenge}`);
+					ablauf.push(
+						`${o.mediation === 'conditional' ? 'warten' : 'get'} ${o.publicKey.challenge}`
+					);
 					return get ? get(o) : Promise.resolve({ toJSON: () => ({ id: 'x' }) });
 				}
 			}
 		},
 		document: {
+			visibilityState: 'visible',
 			addEventListener: (art, f) => (hoerer[art] = f),
 			removeEventListener: (art) => delete hoerer[art]
 		}
@@ -32,6 +36,7 @@ function aufbau({ kann = async () => true, get, senden } = {}) {
 	const staende = [];
 	const p = passkeyAnmeldung({
 		w,
+		vorschlag,
 		stand: (s) => staende.push(s),
 		senden: async (weg, koerper) => {
 			ablauf.push(weg);
@@ -200,5 +205,213 @@ describe('passkey', () => {
 		assert.equal(passkeyFehler(fehler(400, 'Passkey nicht erkannt.')), 'Passkey nicht erkannt.');
 		for (const e of [fehler(500, 'intern'), new Error('intern'), null])
 			assert.equal(passkeyFehler(e), 'Das hat nicht geklappt. Bitte noch einmal versuchen.');
+	});
+});
+
+/** Wie `aufbau`, dazu ein Feld, in dem jemand wählt oder wegwischt; zählt, was gleichzeitig läuft */
+function mitFeld(weiteres = {}) {
+	const offen = new Set();
+	const ergebnisse = [];
+	const uebernommen = [];
+	let hoechstens = 0;
+	const a = aufbau({
+		imFeld: async () => true,
+		vorschlag: {
+			uebernehmen: (antwort) => {
+				if (weiteres.lehntAb) throw fehler(400, 'Anderes Konto.');
+				uebernommen.push(antwort);
+			},
+			ergebnis: (e) => ergebnisse.push(e)
+		},
+		get: ({ signal, mediation }) =>
+			new Promise((ja, nein) => {
+				const diese = {
+					mediation,
+					waehlen: () => (offen.delete(diese), ja({ toJSON: () => ({ id: 'x' }) })),
+					wegwischen: () => (
+						offen.delete(diese),
+						nein(Object.assign(new Error(), { name: 'NotAllowedError' }))
+					)
+				};
+				offen.add(diese);
+				hoechstens = Math.max(hoechstens, offen.size);
+				signal.addEventListener('abort', () => (offen.delete(diese), nein(signal.reason)));
+			}),
+		...weiteres
+	});
+	return {
+		...a,
+		ergebnisse,
+		uebernommen,
+		offen: () => [...offen],
+		hoechstens: () => hoechstens
+	};
+}
+
+describe('Vorschlag im Feld', () => {
+	beforeEach(() => mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] }));
+	afterEach(() => mock.timers.reset());
+	const los = async (a) => {
+		const ende = a.p.starten();
+		await ruhe();
+		await ruhe();
+		return ende;
+	};
+
+	it('nur mit `vorschlag` und nur, wenn der Browser es kann', async () => {
+		const ohne = aufbau({ imFeld: async () => true });
+		await los(ohne);
+		assert.deepEqual(ohne.ablauf, ['optionen-anmelden']);
+		for (const imFeld of [undefined, async () => false, () => Promise.reject(new Error())]) {
+			const a = mitFeld({ imFeld });
+			await los(a);
+			assert.deepEqual(a.ablauf, ['optionen-anmelden']);
+			assert.equal(a.s().zeigen, true);
+		}
+	});
+
+	it('gewählt: dieselbe Übernahme, die Challenge gilt einmal, danach wartet nichts mehr', async () => {
+		const a = mitFeld();
+		await los(a);
+		assert.deepEqual(a.ablauf, ['optionen-anmelden', 'warten c1']);
+		assert.equal(a.s().laeuft, false);
+		a.offen()[0].waehlen();
+		await ruhe();
+		assert.deepEqual(a.uebernommen, [{ token: 't' }]);
+		assert.deepEqual(a.ergebnisse, [{ art: 'angemeldet' }]);
+		assert.deepEqual(a.ablauf, ['optionen-anmelden', 'warten c1', 'anmelden']);
+		assert.ok(a.staende.some((s) => s.laeuft));
+	});
+
+	it('Knopf: bricht die wartende im selben Tippen ab, nie laufen zwei; nach dem Wegwischen wartet sie neu', async () => {
+		const a = mitFeld();
+		await los(a);
+		const ergebnis = a.p.tippen((x) => void a.uebernommen.push(x));
+		assert.deepEqual(a.ablauf, ['optionen-anmelden', 'warten c1', 'get c1']);
+		a.offen()[0].wegwischen();
+		assert.deepEqual(await ergebnis, { art: 'abgebrochen' });
+		assert.deepEqual(a.ablauf.slice(3), ['optionen-anmelden', 'warten c2']);
+		assert.equal(a.hoechstens(), 1);
+		assert.deepEqual(a.ergebnisse, []);
+	});
+
+	it('gewählt und im selben Augenblick getippt: Nur der Knopf zählt, gesendet wird einmal', async () => {
+		const a = mitFeld();
+		await los(a);
+		a.offen()[0].waehlen();
+		void a.p.tippen((x) => void a.uebernommen.push(x));
+		await ruhe();
+		assert.ok(!a.ablauf.includes('anmelden'));
+		a.offen()[0].waehlen();
+		await ruhe();
+		assert.equal(a.ablauf.filter((x) => x === 'anmelden').length, 1);
+		assert.equal(a.uebernommen.length, 1);
+		assert.deepEqual(a.ergebnisse, []);
+	});
+
+	it('neue Optionen, während der Knopf fragt: Daneben wartet nichts', async () => {
+		const a = mitFeld();
+		await los(a);
+		void a.p.tippen(() => {});
+		mock.timers.tick(OPTIONEN_MS);
+		await ruhe();
+		assert.equal(a.ablauf.at(-1), 'optionen-anmelden');
+		assert.deepEqual(
+			a.offen().map((x) => x.mediation),
+			[undefined]
+		);
+	});
+
+	it('die App lehnt ab: ihr Satz, danach wartet die Abfrage mit neuer Challenge', async () => {
+		const a = mitFeld({ lehntAb: true });
+		await los(a);
+		a.offen()[0].waehlen();
+		await ruhe();
+		await ruhe();
+		assert.deepEqual(a.ergebnisse, [{ art: 'fehler', text: 'Anderes Konto.' }]);
+		assert.deepEqual(a.uebernommen, []);
+		assert.deepEqual(a.ablauf.slice(2), ['anmelden', 'optionen-anmelden', 'warten c2']);
+	});
+
+	it('Challenge erneuert, bevor sie abläuft; ohne Netz nach 30 Sekunden noch einmal', async () => {
+		let netz = true;
+		const a = mitFeld({ senden: () => (netz ? undefined : Promise.reject(fehler(0))) });
+		await los(a);
+		mock.timers.tick(OPTIONEN_MS);
+		await ruhe();
+		assert.deepEqual(a.ablauf.slice(2), ['optionen-anmelden', 'warten c2']);
+		netz = false;
+		mock.timers.tick(OPTIONEN_MS);
+		await ruhe();
+		// Die alte gilt noch eine Minute
+		assert.equal(a.offen().length, 1);
+		netz = true;
+		mock.timers.tick(30_000);
+		await ruhe();
+		assert.equal(a.ablauf.at(-1), 'warten c3');
+		assert.equal(a.hoechstens(), 1);
+	});
+
+	it('zurück aus dem Hintergrund: abgelaufen wird erneuert, und nie geht eine alte Challenge hinaus', async () => {
+		let haengt = false;
+		const a = mitFeld({ senden: () => (haengt ? new Promise(() => {}) : undefined) });
+		await los(a);
+		a.hoerer.visibilitychange();
+		assert.equal(a.ablauf.length, 2);
+		haengt = true;
+		// Nur die Uhr geht weiter, die Zeitgeber standen
+		mock.timers.setTime(5 * 60 * 1000);
+		a.hoerer.visibilitychange();
+		assert.equal(a.ablauf.at(-1), 'optionen-anmelden');
+		a.offen()[0].waehlen();
+		await ruhe();
+		assert.equal(a.ergebnisse[0].art, 'fehler');
+		assert.ok(!a.ablauf.includes('anmelden'));
+	});
+
+	it('ruhen und Ende des Formulars brechen ab; ruhen(false) wartet mit derselben Challenge weiter', async () => {
+		const a = mitFeld();
+		const ende = await los(a);
+		a.p.ruhen(true);
+		assert.equal(a.offen().length, 0);
+		mock.timers.tick(OPTIONEN_MS);
+		await ruhe();
+		assert.equal(a.offen().length, 0);
+		a.p.ruhen(false);
+		assert.equal(a.ablauf.at(-1), 'warten c2');
+		ende();
+		await ruhe();
+		assert.equal(a.offen().length, 0);
+		a.p.ruhen(false);
+		assert.equal(a.offen().length, 0);
+		assert.deepEqual(a.hoerer, {});
+		assert.deepEqual(a.ergebnisse, []);
+	});
+
+	it('weggewischt: still, der Vorschlag kommt wieder; endet sie sofort, keine Schleife', async () => {
+		const a = mitFeld();
+		await los(a);
+		mock.timers.tick(5000);
+		a.offen()[0].wegwischen();
+		await ruhe();
+		assert.deepEqual(a.ablauf.slice(1), ['warten c1', 'warten c1']);
+		a.offen()[0].wegwischen();
+		await ruhe();
+		assert.equal(a.ablauf.length, 3);
+		assert.deepEqual(a.ergebnisse, []);
+		// Der Knopf geht weiter
+		void a.p.tippen(() => {});
+		assert.equal(a.ablauf.at(-1), 'get c1');
+	});
+
+	it('Server kann es nicht mehr: nichts wartet', async () => {
+		let kann = true;
+		const a = mitFeld({ senden: () => (kann ? undefined : Promise.reject(fehler(503))) });
+		await los(a);
+		kann = false;
+		mock.timers.tick(OPTIONEN_MS);
+		await ruhe();
+		assert.equal(a.offen().length, 0);
+		assert.equal(a.s().zeigen, false);
 	});
 });

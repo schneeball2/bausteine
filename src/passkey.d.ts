@@ -2,7 +2,9 @@
 export interface PasskeyBrowser {
 	PublicKeyCredential?: unknown;
 	navigator?: { credentials?: { get(o: CredentialRequestOptions): Promise<unknown> } };
-	document?: Pick<Document, 'addEventListener' | 'removeEventListener'>;
+	document?: Pick<Document, 'addEventListener' | 'removeEventListener'> & {
+		visibilityState?: DocumentVisibilityState;
+	};
 }
 
 export interface PasskeyStand {
@@ -32,6 +34,19 @@ export interface PasskeyAnmeldung {
 	 * die App an; wirft es, ist nichts angemeldet, und sein Fehler wird zur Meldung.
 	 */
 	tippen(uebernehmen: (antwort: any) => void | Promise<void>): Promise<PasskeyErgebnis>;
+	/**
+	 * Nicht mehr im Feld vorschlagen, solange etwas anderes läuft oder das Feld nicht zu sehen ist (Passwort
+	 * wird geprüft, Code, „Passwort vergessen“); `false` schlägt wieder vor. Ohne `vorschlag` ohne Wirkung
+	 */
+	ruhen(an: boolean): void;
+}
+
+/** Den Passkey zusätzlich im Feld anbieten; das Feld braucht `autocomplete="username webauthn"` */
+export interface PasskeyVorschlag {
+	/** Wie bei `tippen` – dieselbe Prüfung, wem die Anmeldung gehört */
+	uebernehmen: (antwort: any) => void | Promise<void>;
+	/** Im Feld gewählt: wie es ausging. Weggewischt meldet sich nicht */
+	ergebnis: (e: PasskeyErgebnis) => void;
 }
 
 export declare const OPTIONEN_MS: number;
@@ -48,5 +63,7 @@ export declare function passkeyAnmeldung(o: {
 	senden: (weg: 'optionen-anmelden' | 'anmelden', koerper: object) => Promise<any>;
 	/** Bei jeder Änderung – die App hält den Stand (in Svelte `$state.raw`) */
 	stand: (s: PasskeyStand) => void;
+	/** Seit 0.10.0; ohne bleibt es beim Knopf */
+	vorschlag?: PasskeyVorschlag;
 	w?: PasskeyBrowser;
 }): PasskeyAnmeldung;

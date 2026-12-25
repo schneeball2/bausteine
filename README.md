@@ -212,3 +212,29 @@ keine Passkeys an.
 - Verschwindet das Formular während der Abfrage, endet sie (seit 0.9.1).
 - Klicktests: `passkeyGeraet(page)` aus `test/passkey` (virtueller Authenticator, nur Chromium).
 - Tests: `npm test` (Node, ohne Paket).
+
+## 0.10.0: Passkey im Feld vorschlagen (Autofill)
+
+Zusätzlich zum Knopf bietet der Browser den Passkey dort an, wo man sonst E-Mail und Passwort einfüllt
+(„conditional mediation“). Nur mit `vorschlag`; ohne ändert sich nichts.
+
+```svelte
+const p = passkeyAnmeldung({
+	senden,
+	stand: (s) => (passkey = s),
+	vorschlag: { uebernehmen, ergebnis: (e) => e.art === 'fehler' && (fehler = e.text) }
+});
+$effect(() => p.ruhen(laeuft || !formularZuSehen));
+
+<input type="email" autocomplete="username webauthn" />
+```
+
+- `webauthn` steht als letztes Wort in `autocomplete`. Ein Feld mit `readonly` bekommt keine Vorschläge: Steht die
+  E-Mail fest, gehört es ans Passwort (`current-password webauthn`).
+- `uebernehmen` ist dieselbe Funktion wie bei `tippen`, mit derselben Prüfung, wem die Anmeldung gehört.
+- Es läuft immer nur eine Abfrage. `tippen` bricht die wartende ab und fragt im selben Tippen selbst; `ruhen(true)`
+  beendet sie, solange ein Passwort geprüft wird oder das Feld nicht zu sehen ist.
+- Knopf und Vorschlag teilen sich eine Challenge, der Server bekommt keine Anfrage mehr als bisher. Nach 4 Minuten,
+  beim Zurückkehren in die App und 30 Sekunden nach einem Fehlschlag holt der Baustein eine neue und wartet damit weiter.
+- Klicktests: Der virtuelle Authenticator wählt im Feld sofort selbst. `automaticPresenceSimulation` deshalb erst
+  einschalten, wenn der Test wählen will.

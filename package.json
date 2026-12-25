@@ -1,6 +1,6 @@
 {
 	"name": "@schneeball2/bausteine",
-	"version": "0.9.1",
+	"version": "0.10.0",
 	"description": "Gemeinsame Svelte-Bausteine für die eigenen Apps (Reise-App, Tricount, Kniffelblock)",
 	"type": "module",
 	"svelte": "./src/WischZeile.svelte",
