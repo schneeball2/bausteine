@@ -13,6 +13,7 @@ Nur Bedienelemente – keine Daten, keine Schlüssel.
 | `@schneeball2/bausteine/KachelZeile.svelte`  | Zeile mit Symbolkachel, Titel, Unterzeile, rechts Wert groß, seit 0.8.0       |
 | `@schneeball2/bausteine/TagesGruppe.svelte`  | Ein Tag einer Liste: Kopf mit Summe, Zeilen als Karte, weich zu, seit 0.8.0   |
 | `@schneeball2/bausteine/zuklappen`           | Zu- und Aufklappen ohne Sprung (`out:zuklappen`, `in:aufklappen`), seit 0.8.0 |
+| `@schneeball2/bausteine/passkey`             | Mit Passkey anmelden: Fähigkeit, Optionen vorab, Ablauf, Texte, seit 0.9.0    |
 
 ## Einbinden
 
@@ -171,3 +172,41 @@ nicht als Tippen darauf zählt. Seit 0.8.1 nur noch den Klick dieser Geste: Ein 
 Zeile beendet das. Vorher hing es nur an der Uhr – lief `hoch()` spät (Handy beschäftigt, Klicktest
 unter Last), fiel ein schon wartendes echtes Tippen auf „Löschen“ in das Fenster und ging verloren
 (Review der Reise-App, 22.12.2026).
+
+## 0.9.0: Mit Passkey anmelden
+
+`passkey` (aus der Reise-App) bringt alles außer Aussehen, Server und Übernahme der Anmeldung. Es legt
+keine Passkeys an.
+
+```svelte
+<script>
+	let passkey = $state.raw({ gefragt: false, zeigen: false, bereit: false, laeuft: false });
+	const p = passkeyAnmeldung({ senden, stand: (s) => (passkey = s) });
+	onMount(() => p.starten());
+
+	async function tippen() {
+		const e = await p.tippen((antwort) => uebernehmen(antwort));
+		if (e.art === 'angemeldet') weiter();
+		if (e.art === 'fehler') fehler = e.text;
+	}
+</script>
+
+{#if passkey.gefragt}
+	{#if passkey.zeigen}
+		<button disabled={!passkey.bereit || passkey.laeuft} onclick={tippen}
+			>Mit Passkey anmelden</button
+		>
+	{/if}
+	<!-- Formular mit E-Mail und Passwort -->
+{/if}
+```
+
+- `senden(weg, koerper)`: POST an den Server der Konten, `optionen-anmelden` gibt die Optionen als JSON
+  (mit `challenge`), `anmelden` bekommt `{ antwort }`. Fehler mit `status` (0 = keine Verbindung) und
+  `message` (bei 400, 403 und 503 der Satz für die Person).
+- `uebernehmen` prüft in der App, wem die Anmeldung gehört, bevor sie gilt: Ein Passkey kann zu einem
+  anderen Konto gehören als die Daten auf dem Gerät. Wirft es, ist nichts angemeldet.
+- Das Formular erst mit `gefragt` zeigen (höchstens 0,2 s): Der Knopf steht dann von Anfang an da oder
+  kommt gar nicht. Weg geht er nur, wenn der Server es nicht kann, und nicht unter dem Finger.
+- `tippen` direkt im Klick aufrufen, ohne `await` davor (Safari).
+- Tests: `npm test` (Node, ohne Paket).
