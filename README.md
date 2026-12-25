@@ -238,3 +238,7 @@ $effect(() => p.ruhen(laeuft || !formularZuSehen));
   beim Zurückkehren in die App und 30 Sekunden nach einem Fehlschlag holt der Baustein eine neue und wartet damit weiter.
 - Klicktests: Der virtuelle Authenticator wählt im Feld sofort selbst. `automaticPresenceSimulation` deshalb erst
   einschalten, wenn der Test wählen will.
+
+0.10.1: Verschwindet das Formular, während der Server eine Anmeldung mit Passkey prüft, übernimmt der Baustein sie nicht mehr
+(vorher konnte eine späte Antwort ein inzwischen angemeldetes anderes Konto ersetzen). Soll sie noch gelten, das Formular
+stehen lassen, solange `laeuft`. Beim Zurückkehren in die App wartet der Vorschlag gleich wieder.

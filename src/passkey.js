@@ -172,7 +172,10 @@ export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 		try {
 			const passkey = /** @type {{ toJSON(): unknown } | null} */ (await anfrage);
 			if (!passkey) throw Object.assign(new Error(), { name: 'NotAllowedError' });
-			await uebernehmen(await senden('anmelden', { antwort: passkey.toJSON() }));
+			const antwort = await senden('anmelden', { antwort: passkey.toJSON() });
+			// Das Formular ist inzwischen weg: Vielleicht ist längst jemand anderes angemeldet
+			if (aus) return { art: 'abgebrochen' };
+			await uebernehmen(antwort);
 			angemeldet = true;
 			return { art: 'angemeldet' };
 		} catch (e) {
@@ -229,8 +232,10 @@ export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 			const d = w.document;
 			// Im Hintergrund stehen die Uhren: Zurück in der App ist die Challenge vielleicht abgelaufen
 			const wieder = () => {
-				if (d?.visibilityState === 'visible' && jetzt.zeigen && !jetzt.laeuft)
-					if (!juenger(optionen, OPTIONEN_MS)) void holen();
+				if (d?.visibilityState !== 'visible' || !jetzt.zeigen || jetzt.laeuft) return;
+				// Der Browser kann die wartende Abfrage im Hintergrund beendet haben
+				if (juenger(optionen, OPTIONEN_MS)) warten();
+				else void holen();
 			};
 			if (vorschlag) d?.addEventListener('visibilitychange', wieder);
 			d?.addEventListener('pointerdown', auf, true);

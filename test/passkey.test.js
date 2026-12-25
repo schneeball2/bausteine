@@ -369,6 +369,43 @@ describe('Vorschlag im Feld', () => {
 		assert.ok(!a.ablauf.includes('anmelden'));
 	});
 
+	it('Formular weg, während der Server prüft: nicht mehr übernommen, Knopf wie Feld', async () => {
+		for (const weg of ['knopf', 'feld']) {
+			let antworten;
+			const a = mitFeld({
+				senden: (w) => (w === 'anmelden' ? new Promise((ok) => (antworten = ok)) : undefined)
+			});
+			const ende = await los(a);
+			const ergebnis = weg === 'knopf' && a.p.tippen((x) => void a.uebernommen.push(x));
+			a.offen()[0].waehlen();
+			await ruhe();
+			assert.equal(a.ablauf.at(-1), 'anmelden');
+			ende();
+			antworten({ token: 'spät' });
+			await ruhe();
+			assert.deepEqual(a.uebernommen, []);
+			assert.deepEqual(weg === 'knopf' ? await ergebnis : a.ergebnisse[0], { art: 'abgebrochen' });
+			// Danach fragt niemand mehr
+			assert.equal(a.ablauf.at(-1), 'anmelden');
+		}
+	});
+
+	it('zurück aus dem Hintergrund, die Abfrage endete dort sofort: Der Vorschlag ist gleich wieder da', async () => {
+		const a = mitFeld();
+		await los(a);
+		a.offen()[0].wegwischen();
+		await ruhe();
+		assert.equal(a.offen().length, 0);
+		a.w.document.visibilityState = 'hidden';
+		a.hoerer.visibilitychange();
+		assert.equal(a.offen().length, 0);
+		a.w.document.visibilityState = 'visible';
+		a.hoerer.visibilitychange();
+		assert.deepEqual(a.ablauf.slice(1), ['warten c1', 'warten c1']);
+		a.hoerer.visibilitychange();
+		assert.equal(a.offen().length, 1);
+	});
+
 	it('ruhen und Ende des Formulars brechen ab; ruhen(false) wartet mit derselben Challenge weiter', async () => {
 		const a = mitFeld();
 		const ende = await los(a);
