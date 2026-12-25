@@ -1,6 +1,6 @@
 {
 	"name": "@schneeball2/bausteine",
-	"version": "0.8.1",
+	"version": "0.9.1",
 	"description": "Gemeinsame Svelte-Bausteine für die eigenen Apps (Reise-App, Tricount, Kniffelblock)",
 	"type": "module",
 	"svelte": "./src/WischZeile.svelte",
@@ -65,6 +65,14 @@
 			"types": "./src/zuklappen.d.ts",
 			"default": "./src/zuklappen.js"
 		},
+		"./passkey": {
+			"types": "./src/passkey.d.ts",
+			"default": "./src/passkey.js"
+		},
+		"./test/passkey": {
+			"types": "./src/test/passkey.d.ts",
+			"default": "./src/test/passkey.js"
+		},
 		"./test/wischen": {
 			"types": "./src/test/wischen.d.ts",
 			"default": "./src/test/wischen.js"
@@ -78,7 +86,8 @@
 	},
 	"scripts": {
 		"check": "svelte-check --tsconfig ./tsconfig.json",
-		"lint": "prettier --check ."
+		"lint": "prettier --check .",
+		"test": "node --test test/*.test.js"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.60.0",
