@@ -209,4 +209,5 @@ keine Passkeys an.
 - Das Formular erst mit `gefragt` zeigen (höchstens 0,2 s): Der Knopf steht dann von Anfang an da oder
   kommt gar nicht. Weg geht er nur, wenn der Server es nicht kann, und nicht unter dem Finger.
 - `tippen` direkt im Klick aufrufen, ohne `await` davor (Safari).
+- Klicktests: `passkeyGeraet(page)` aus `test/passkey` (virtueller Authenticator, nur Chromium).
 - Tests: `npm test` (Node, ohne Paket).

@@ -69,6 +69,10 @@
 			"types": "./src/passkey.d.ts",
 			"default": "./src/passkey.js"
 		},
+		"./test/passkey": {
+			"types": "./src/test/passkey.d.ts",
+			"default": "./src/test/passkey.js"
+		},
 		"./test/wischen": {
 			"types": "./src/test/wischen.d.ts",
 			"default": "./src/test/wischen.js"
