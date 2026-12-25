@@ -236,8 +236,8 @@ $effect(() => p.ruhen(laeuft || !formularZuSehen));
   beendet sie, solange ein Passwort geprüft wird oder das Feld nicht zu sehen ist.
 - Knopf und Vorschlag teilen sich eine Challenge, der Server bekommt keine Anfrage mehr als bisher. Nach 4 Minuten,
   beim Zurückkehren in die App und 30 Sekunden nach einem Fehlschlag holt der Baustein eine neue und wartet damit weiter.
-- Klicktests: Der virtuelle Authenticator wählt im Feld sofort selbst. `automaticPresenceSimulation` deshalb erst
-  einschalten, wenn der Test wählen will.
+- Klicktests: Der virtuelle Authenticator wählt im Feld sofort selbst. Deshalb `passkeyGeraet(page, { zustimmen: false })`
+  (seit 0.10.2), Knöpfe mit `geraet.bestaetigen(knopf)`, im Feld wählen mit `geraet.zustimmen(true)` vor dem Öffnen.
 
 0.10.1: Verschwindet das Formular, während der Server eine Anmeldung mit Passkey prüft, übernimmt der Baustein sie nicht mehr
 (vorher konnte eine späte Antwort ein inzwischen angemeldetes anderes Konto ersetzen). Soll sie noch gelten, das Formular
