@@ -22,6 +22,8 @@ export async function passkeyGeraet(page, { zustimmen: anfangs = true } = {}) {
 	return {
 		zustimmen,
 		async bestaetigen(knopf) {
+			// Erst wenn er frei ist, wartet auch die Abfrage im Feld schon: Begönne sie danach, wählte das Gerät dort
+			await knopf.click({ trial: true });
 			await zustimmen(true);
 			await knopf.click();
 			await zustimmen(false);
