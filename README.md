@@ -248,7 +248,8 @@ stehen lassen, solange `laeuft`. Beim Zurückkehren in die App wartet der Vorsch
 
 **Späte Antwort:** Brauchte das Gerät länger als 0,2 s, fehlte der Knopf „Mit Passkey anmelden“ bis zum nächsten Öffnen. Jetzt
 steht er gesperrt an seinem Platz (höchstens 3 s) und wird frei, sobald Gerät und Server geantwortet haben. Sagt das Gerät
-nein oder gar nichts, geht er wieder, aber nicht unter dem Finger. Ein Ja nach mehr als 3 s zählt auch noch: Der Vorschlag im
+nein oder gar nichts, geht er wieder, aber nicht unter dem Finger und nicht, solange jemand in einem Feld schreibt (bis dahin
+gesperrt). Ein Ja nach mehr als 3 s zählt auch noch: Der Vorschlag im
 Feld geht gleich, der Knopf kommt dazu, sobald niemand tippt oder schreibt. An den Apps ändert sich dafür nichts.
 
 **Einrichten** (`passkey-einrichten`): für Apps, deren Konto auf einem anderen Server liegt. Aussehen und Senden bleiben in der App.

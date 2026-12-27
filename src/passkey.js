@@ -23,7 +23,7 @@ const SOFORT_ZU_ENDE_MS = 1000;
  * dem Knopf gesperrt auf seinem Platz: Kommt das Ja später, rückt nichts mehr
  */
 export const GERAET_FRAGEN_MS = 200;
-/** So lange hält der gesperrte Knopf den Platz frei. Ein Ja danach zählt noch, der Knopf kommt nur dazu, wenn niemand tippt */
+/** So lange hält der gesperrte Knopf den Platz frei. Ein Ja danach zählt noch, der Knopf kommt nur dazu, wenn niemand tippt oder schreibt */
 export const PLATZ_HALTEN_MS = 3000;
 /** Nach einem Fehlversuch höchstens so lange auf die neue Challenge warten, dann kommt die Meldung */
 export const NEUE_CHALLENGE_MS = 2000;
@@ -125,14 +125,16 @@ export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 
 	/**
 	 * Der Knopf kommt oder geht, aber nicht unter dem Finger: Darunter rückte alles, und der Klick träfe nichts.
-	 * Dazu kommt er auch nicht, solange jemand schreibt
+	 * Auch nicht, solange jemand in einem Feld schreibt; muss er gehen, ist er bis dahin gesperrt
 	 * @param {boolean} zeigen
 	 */
 	function knopf(zeigen) {
 		danach = null;
 		if (jetzt.zeigen === zeigen) return;
-		if (finger || (zeigen && tippt())) danach = zeigen;
-		else setzen({ zeigen });
+		if (finger || tippt()) {
+			danach = zeigen;
+			if (!zeigen) setzen({ bereit: false });
+		} else setzen({ zeigen });
 	}
 	const nachholen = () => {
 		if (danach !== null) knopf(danach);
@@ -218,7 +220,8 @@ export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 			// Leere oder fremde Antwort (kein solcher Weg): wie nicht eingerichtet
 			if (typeof json?.challenge !== 'string') throw Object.assign(new Error(), { status: 503 });
 			optionen = { json, geholt };
-			setzen({ bereit: true });
+			// Geht der Knopf gleich, bleibt er gesperrt
+			setzen({ bereit: danach !== false });
 			warten();
 		} catch (e) {
 			optionen = null;
@@ -262,7 +265,7 @@ export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 			const d = w.document;
 			// Im Hintergrund stehen die Uhren: Zurück in der App ist die Challenge vielleicht abgelaufen
 			const wieder = () => {
-				if (d?.visibilityState !== 'visible' || !(jetzt.zeigen || danach) || jetzt.laeuft) return;
+				if (d?.visibilityState !== 'visible' || !(danach ?? jetzt.zeigen) || jetzt.laeuft) return;
 				// Noch keine Antwort vom Gerät: Der gesperrte Knopf hält nur den Platz
 				if (!serverGefragt) return;
 				// Der Browser kann die wartende Abfrage im Hintergrund beendet haben

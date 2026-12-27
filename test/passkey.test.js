@@ -198,6 +198,55 @@ describe('passkey', () => {
 		}
 	});
 
+	it('spätes Nein, zu langes Warten, Server kann es nicht: Der Knopf geht erst, wenn niemand schreibt', async () => {
+		for (const ende of ['nein', 'frist', 'server']) {
+			const a = await langsam(
+				ende === 'server' ? { senden: () => Promise.reject(fehler(503)) } : {}
+			);
+			a.w.document.activeElement = { matches: () => true };
+			if (ende === 'frist') mock.timers.tick(2800);
+			else await a.antworten(ende === 'server');
+			// Von einem Feld ins nächste
+			a.hoerer.focusout();
+			mock.timers.tick(5000);
+			assert.deepEqual([a.s().zeigen, a.s().bereit], [true, false], ende);
+			a.w.document.activeElement = null;
+			a.hoerer.focusout();
+			mock.timers.tick(300);
+			assert.equal(a.s().zeigen, false, ende);
+		}
+	});
+
+	it('Frist vorbei, während jemand schreibt, dann doch Ja: Der Knopf bleibt und wird frei', async () => {
+		const a = await langsam();
+		a.w.document.activeElement = { matches: () => true };
+		mock.timers.tick(2800);
+		assert.deepEqual([a.s().zeigen, a.s().bereit], [true, false]);
+		await a.antworten(true);
+		a.w.document.activeElement = null;
+		a.hoerer.focusout();
+		mock.timers.tick(300);
+		assert.deepEqual([a.s().zeigen, a.s().bereit], [true, true]);
+	});
+
+	it('Server kann es nicht mehr, während jemand schreibt: gesperrt, auch nach neuen Optionen', async () => {
+		let geht = true;
+		const a = aufbau({ senden: () => (geht ? undefined : Promise.reject(fehler(503))) });
+		a.p.starten();
+		await ruhe();
+		assert.equal(a.s().bereit, true);
+		a.w.document.activeElement = { matches: () => true };
+		for (geht of [false, true]) {
+			mock.timers.tick(OPTIONEN_MS);
+			await ruhe();
+			assert.deepEqual([a.s().zeigen, a.s().bereit], [true, false]);
+		}
+		a.w.document.activeElement = null;
+		a.hoerer.focusout();
+		mock.timers.tick(300);
+		assert.equal(a.s().zeigen, false);
+	});
+
 	it('Ja nach 3 Sekunden: Der Knopf kommt dazu, wenn niemand tippt oder schreibt', async () => {
 		const frei = await langsam();
 		mock.timers.tick(2800);

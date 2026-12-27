@@ -63,16 +63,14 @@ const schonDa = (e) => /** @type {{ name?: unknown } | null} */ (e)?.name === 'I
 export function einrichtenFehler(e) {
 	return schonDa(e)
 		? 'Dieses Gerät hat schon einen Passkey für dieses Konto.'
-		: passkeyFehler(
-				// Der Satz des Servers zur abgelaufenen Anmeldung taugt auch hier
-				statusVon(e) === 401 ? { status: 400, message: meldungVon(e) } : e
-			);
+		: // Eigener Satz: Der von PocketBase ist englisch
+			statusVon(e) === 401
+			? 'Die Anmeldung gilt nicht mehr. Bitte neu anmelden.'
+			: passkeyFehler(e);
 }
 
 /** @param {unknown} e */
 const statusVon = (e) => /** @type {{ status?: unknown } | null} */ (e)?.status;
-/** @param {unknown} e */
-const meldungVon = (e) => /** @type {{ message?: unknown } | null} */ (e)?.message;
 
 /**
  * Dem Schlüsselbund sagen, dass es den Passkey beim Server nicht gibt (Safari 26+) – nur eine Hilfe

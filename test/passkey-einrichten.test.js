@@ -297,7 +297,10 @@ describe('Passkeys einrichten', () => {
 		assert.equal(geraetName('Mozilla/5.0 (Macintosh; …)', 0), 'Gerät');
 		assert.equal(passkeyName('iPad', '2026-12-27'), 'iPad · 27.12.');
 		assert.equal(passkeyName('iPad', 'heute'), 'iPad');
-		assert.equal(einrichtenFehler(fehler(401, 'Bitte neu anmelden.')), 'Bitte neu anmelden.');
+		assert.equal(
+			einrichtenFehler(fehler(401, 'The request requires valid record authorization token.')),
+			'Die Anmeldung gilt nicht mehr. Bitte neu anmelden.'
+		);
 		assert.match(einrichtenFehler(fehler(500, 'intern')), /nicht geklappt/);
 	});
 });
