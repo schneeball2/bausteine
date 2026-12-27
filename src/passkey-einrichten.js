@@ -23,9 +23,7 @@ const statik = (w) => (typeof w.PublicKeyCredential === 'function' ? w.PublicKey
 /** Kann dieses Gerät einen Passkey anlegen? @param {EinrichtenBrowser} [w] */
 export async function anlegenMoeglich(w = globalThis) {
 	return (
-		typeof statik(w)?.parseCreationOptionsFromJSON === 'function' &&
-		typeof w.navigator?.credentials?.create === 'function' &&
-		(await passkeyMoeglich(w))
+		typeof statik(w)?.parseCreationOptionsFromJSON === 'function' && (await passkeyMoeglich(w))
 	);
 }
 
