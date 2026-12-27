@@ -1,6 +1,6 @@
 {
 	"name": "@schneeball2/bausteine",
-	"version": "0.10.3",
+	"version": "0.11.0",
 	"description": "Gemeinsame Svelte-Bausteine für die eigenen Apps (Reise-App, Tricount, Kniffelblock)",
 	"type": "module",
 	"svelte": "./src/WischZeile.svelte",
@@ -68,6 +68,10 @@
 		"./passkey": {
 			"types": "./src/passkey.d.ts",
 			"default": "./src/passkey.js"
+		},
+		"./passkey-einrichten": {
+			"types": "./src/passkey-einrichten.d.ts",
+			"default": "./src/passkey-einrichten.js"
 		},
 		"./test/passkey": {
 			"types": "./src/test/passkey.d.ts",

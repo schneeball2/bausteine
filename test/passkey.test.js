@@ -140,24 +140,111 @@ describe('passkey', () => {
 		assert.deepEqual(b.ablauf, ['optionen-anmelden', 'optionen-anmelden']);
 	});
 
-	it('Gerät kann es nicht oder antwortet zu spät: Formular ohne Knopf, er kommt nie nach', async () => {
+	it('Gerät kann es nicht: Formular ohne Knopf', async () => {
 		const nein = aufbau({ kann: async () => false });
 		nein.p.starten();
 		await ruhe();
 		assert.deepEqual(nein.s(), { gefragt: true, zeigen: false, bereit: false, laeuft: false });
-
-		let antworten;
-		const spaet = aufbau({ kann: () => new Promise((ok) => (antworten = ok)) });
-		spaet.p.starten();
+		// Ohne die nötigen Funktionen wird kein Platz gehalten
+		const alt = aufbau();
+		delete alt.w.PublicKeyCredential.parseRequestOptionsFromJSON;
+		alt.p.starten();
 		await ruhe();
-		assert.equal(spaet.staende.length, 0);
+		mock.timers.tick(3000);
+		await ruhe();
+		assert.ok(alt.staende.every((s) => !s.zeigen));
+	});
+
+	/** Das Gerät antwortet erst auf `antworten` */
+	async function langsam(weiteres = {}) {
+		let antworten;
+		const a = aufbau({ kann: () => new Promise((ok) => (antworten = ok)), ...weiteres });
+		const ende = a.p.starten();
+		await ruhe();
+		assert.equal(a.staende.length, 0);
 		mock.timers.tick(200);
 		await ruhe();
-		assert.equal(spaet.s().gefragt, true);
-		antworten(true);
-		await ruhe();
-		assert.equal(spaet.s().zeigen, false);
-		assert.deepEqual(spaet.ablauf, []);
+		return { ...a, ende, antworten: async (ja) => (antworten(ja), await ruhe()) };
+	}
+
+	it('Gerät antwortet nach 0,2 s: Der gesperrte Knopf hält den Platz, das Ja zählt', async () => {
+		const a = await langsam();
+		assert.deepEqual(a.staende, [{ gefragt: true, zeigen: true, bereit: false, laeuft: false }]);
+		// Den Server fragt erst das Ja, auch nicht beim Zurückkommen
+		a.hoerer.visibilitychange?.();
+		assert.deepEqual(a.ablauf, []);
+		mock.timers.tick(2000);
+		await a.antworten(true);
+		assert.ok(a.staende.every((s) => s.zeigen));
+		assert.equal(a.s().bereit, true);
+		mock.timers.tick(5000);
+		assert.equal(a.s().zeigen, true);
+		assert.deepEqual(await a.p.tippen(() => {}), { art: 'angemeldet' });
+	});
+
+	it('spätes Nein und zu langes Warten: Der Knopf geht, aber nicht unter dem Finger', async () => {
+		for (const ende of ['nein', 'frist']) {
+			const a = await langsam();
+			a.hoerer.pointerdown();
+			if (ende === 'nein') await a.antworten(false);
+			else mock.timers.tick(2800);
+			assert.equal(a.s().zeigen, true);
+			a.hoerer.pointerup();
+			mock.timers.tick(299);
+			assert.equal(a.s().zeigen, true);
+			mock.timers.tick(1);
+			assert.equal(a.s().zeigen, false);
+			assert.deepEqual(a.ablauf, []);
+		}
+	});
+
+	it('Ja nach 3 Sekunden: Der Knopf kommt dazu, wenn niemand tippt oder schreibt', async () => {
+		const frei = await langsam();
+		mock.timers.tick(2800);
+		assert.equal(frei.s().zeigen, false);
+		await frei.antworten(true);
+		assert.deepEqual([frei.s().zeigen, frei.s().bereit], [true, true]);
+
+		const a = await langsam();
+		mock.timers.tick(2800);
+		const feld = { matches: () => true };
+		a.w.document.activeElement = feld;
+		a.hoerer.pointerdown();
+		await a.antworten(true);
+		a.hoerer.pointerup();
+		mock.timers.tick(300);
+		// Losgelassen, aber im Feld wird geschrieben
+		assert.deepEqual([a.s().zeigen, a.s().bereit], [false, true]);
+		// Von einem Feld ins nächste
+		a.hoerer.focusout();
+		mock.timers.tick(300);
+		assert.equal(a.s().zeigen, false);
+		a.w.document.activeElement = null;
+		a.hoerer.focusout();
+		mock.timers.tick(300);
+		assert.equal(a.s().zeigen, true);
+		a.ende();
+		assert.deepEqual(a.hoerer, {});
+	});
+
+	it('Ja nach 3 Sekunden, aber der Server kann es nicht: Der Knopf kommt nicht mehr', async () => {
+		const a = await langsam({ senden: () => Promise.reject(fehler(503)) });
+		mock.timers.tick(2800);
+		a.hoerer.pointerdown();
+		await a.antworten(true);
+		a.hoerer.pointerup();
+		mock.timers.tick(300);
+		assert.equal(a.s().zeigen, false);
+	});
+
+	it('Formular weg, bevor das Gerät antwortet: nichts mehr', async () => {
+		const a = await langsam();
+		a.ende();
+		const vorher = a.staende.length;
+		await a.antworten(true);
+		mock.timers.tick(5000);
+		assert.equal(a.staende.length, vorher);
+		assert.deepEqual(a.ablauf, []);
 	});
 
 	it('Server kann es nicht (oder kennt den Weg nicht): Knopf weg, aber nicht unter dem Finger', async () => {
@@ -268,6 +355,25 @@ describe('Vorschlag im Feld', () => {
 			assert.deepEqual(a.ablauf, ['optionen-anmelden']);
 			assert.equal(a.s().zeigen, true);
 		}
+	});
+
+	it('Ja erst nach 3 Sekunden, während jemand schreibt: Der Vorschlag im Feld geht trotzdem', async () => {
+		let antworten;
+		const a = mitFeld({ kann: () => new Promise((ok) => (antworten = ok)) });
+		a.p.starten();
+		await ruhe();
+		mock.timers.tick(200);
+		await ruhe();
+		mock.timers.tick(2800);
+		a.w.document.activeElement = { matches: () => true };
+		antworten(true);
+		await ruhe();
+		await ruhe();
+		assert.deepEqual(a.ablauf, ['optionen-anmelden', 'warten c1']);
+		assert.equal(a.s().zeigen, false);
+		a.offen()[0].waehlen();
+		await ruhe();
+		assert.deepEqual(a.ergebnisse, [{ art: 'angemeldet' }]);
 	});
 
 	it('gewählt: dieselbe Übernahme, die Challenge gilt einmal, danach wartet nichts mehr', async () => {

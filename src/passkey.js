@@ -1,6 +1,6 @@
 // Mit Passkey anmelden (aus der Reise-App): was der Browser kann, Optionen vorab, der Aufruf direkt im
 // Tippen, Fehler in Worten. Ohne Paket und ohne Wissen über den Server – die App sendet selbst (`senden`)
-// und übernimmt die Anmeldung selbst (`uebernehmen`). Nur Anmelden; angelegt wird ein Passkey woanders.
+// und übernimmt die Anmeldung selbst (`uebernehmen`). Nur Anmelden; anlegen: passkey-einrichten.js.
 //
 // Safari verlangt für get() ein direktes Tippen: Die Optionen (Challenge) liegen deshalb schon bereit, und
 // `tippen` ruft get() ohne ein await davor.
@@ -18,8 +18,13 @@ const CHALLENGE_MS = 5 * 60 * 1000;
 const NOCHMAL_MS = 30 * 1000;
 /** Endet die wartende Abfrage schneller, hat niemand abgebrochen: nicht gleich wieder beginnen (Schleife) */
 const SOFORT_ZU_ENDE_MS = 1000;
-/** So lange wartet das Formular höchstens auf die Antwort des Geräts, ob es Passkeys kann */
+/**
+ * So lange wartet das Formular höchstens auf die Antwort des Geräts, ob es Passkeys kann. Danach steht es da, mit
+ * dem Knopf gesperrt auf seinem Platz: Kommt das Ja später, rückt nichts mehr
+ */
 export const GERAET_FRAGEN_MS = 200;
+/** So lange hält der gesperrte Knopf den Platz frei. Ein Ja danach zählt noch, der Knopf kommt nur dazu, wenn niemand tippt */
+export const PLATZ_HALTEN_MS = 3000;
 /** Nach einem Fehlversuch höchstens so lange auf die neue Challenge warten, dann kommt die Meldung */
 export const NEUE_CHALLENGE_MS = 2000;
 /** So lange nach dem Loslassen kann der Klick noch kommen: Bis dahin rückt nichts */
@@ -30,21 +35,25 @@ const KLICK_KOMMT_MS = 300;
 /** @param {PasskeyBrowser} w @returns {any} */
 const statik = (w) => (typeof w.PublicKeyCredential === 'function' ? w.PublicKeyCredential : null);
 
+/** Hat der Browser alles, was es zum Anmelden braucht? Das Gerät ist damit noch nicht gefragt @param {PasskeyBrowser} w */
+function browserKann(w) {
+	const p = statik(w);
+	return (
+		typeof p?.parseRequestOptionsFromJSON === 'function' &&
+		typeof p.isUserVerifyingPlatformAuthenticatorAvailable === 'function' &&
+		!!w.navigator?.credentials
+	);
+}
+
 /**
  * Kann dieses Gerät mit Passkey anmelden (Gesicht, Finger oder Gerätecode)? Gefragt wird die Fähigkeit, nie
  * der Name des Geräts.
  * @param {PasskeyBrowser} [w]
  */
 export async function passkeyMoeglich(w = globalThis) {
-	const p = statik(w);
-	if (
-		typeof p?.parseRequestOptionsFromJSON !== 'function' ||
-		typeof p.isUserVerifyingPlatformAuthenticatorAvailable !== 'function' ||
-		!w.navigator?.credentials
-	)
-		return false;
+	if (!browserKann(w)) return false;
 	try {
-		return (await p.isUserVerifyingPlatformAuthenticatorAvailable()) === true;
+		return (await statik(w).isUserVerifyingPlatformAuthenticatorAvailable()) === true;
 	} catch {
 		return false;
 	}
@@ -91,7 +100,8 @@ export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 	let optionen = null;
 	let aus = false;
 	let finger = false;
-	let wegDanach = false;
+	/** Knopf zeigen oder nicht, sobald nichts mehr unter dem Finger rückt @type {boolean | null} */
+	let danach = null;
 	/** Beendet die Abfrage des Geräts, wenn das Formular verschwindet */
 	let abfrage = new AbortController();
 	/** Die wartende Abfrage (Vorschlag im Feld) @type {{ steuer: AbortController, optionen: object } | null} */
@@ -110,11 +120,23 @@ export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 		if (!aus) stand((jetzt = { ...jetzt, ...neu }));
 	}
 
-	/** Der Knopf geht, aber nicht unter dem Finger: Darunter rückte alles nach, und der Klick träfe nichts */
-	function weg() {
-		if (finger) wegDanach = true;
-		else setzen({ zeigen: false });
+	/** Schreibt gerade jemand in einem Feld? */
+	const tippt = () => !!w.document?.activeElement?.matches?.('input, textarea');
+
+	/**
+	 * Der Knopf kommt oder geht, aber nicht unter dem Finger: Darunter rückte alles, und der Klick träfe nichts.
+	 * Dazu kommt er auch nicht, solange jemand schreibt
+	 * @param {boolean} zeigen
+	 */
+	function knopf(zeigen) {
+		danach = null;
+		if (jetzt.zeigen === zeigen) return;
+		if (finger || (zeigen && tippt())) danach = zeigen;
+		else setzen({ zeigen });
 	}
+	const nachholen = () => {
+		if (danach !== null) knopf(danach);
+	};
 
 	function wartenEnde() {
 		const w = wartend;
@@ -204,7 +226,7 @@ export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 			// kurz das Netz (App kommt gerade nach vorn), bleibt der Knopf; Tippen holt dann neue Optionen.
 			const status = /** @type {{ status?: unknown } | null} */ (e)?.status;
 			const nie = status === 503 || status === 404;
-			if (erstes || nie) weg();
+			if (erstes || nie) knopf(false);
 			if (nie) wartenEnde();
 			else if (vorschlag && !aus) nochmal = setTimeout(() => void holen(), NOCHMAL_MS);
 		}
@@ -225,14 +247,24 @@ export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 				clearTimeout(loslassen);
 				loslassen = setTimeout(() => {
 					finger = false;
-					if (wegDanach) setzen({ zeigen: false });
-					wegDanach = false;
+					nachholen();
 				}, KLICK_KOMMT_MS);
 			};
+			/** @type {ReturnType<typeof setTimeout> | undefined} */
+			let feld;
+			// Tastatur zu, ohne die Seite zu berühren
+			const verlassen = () => {
+				clearTimeout(feld);
+				feld = setTimeout(nachholen, KLICK_KOMMT_MS);
+			};
+			/** Das Gerät kann es, der Server ist gefragt */
+			let serverGefragt = false;
 			const d = w.document;
 			// Im Hintergrund stehen die Uhren: Zurück in der App ist die Challenge vielleicht abgelaufen
 			const wieder = () => {
-				if (d?.visibilityState !== 'visible' || !jetzt.zeigen || jetzt.laeuft) return;
+				if (d?.visibilityState !== 'visible' || !(jetzt.zeigen || danach) || jetzt.laeuft) return;
+				// Noch keine Antwort vom Gerät: Der gesperrte Knopf hält nur den Platz
+				if (!serverGefragt) return;
 				// Der Browser kann die wartende Abfrage im Hintergrund beendet haben
 				if (juenger(optionen, OPTIONEN_MS)) warten();
 				else void holen();
@@ -241,11 +273,18 @@ export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 			d?.addEventListener('pointerdown', auf, true);
 			d?.addEventListener('pointerup', ab, true);
 			d?.addEventListener('pointercancel', ab, true);
-			const gefragt = passkeyMoeglich(w).then((kann) => {
-				// Antwortet das Gerät zu spät, steht das Formular schon: Der Knopf käme darüber und schöbe es weg
-				if (aus || !kann || jetzt.gefragt) return;
-				// Steht gleich da, gesperrt bis zur Antwort des Servers
-				setzen({ gefragt: true, zeigen: true });
+			d?.addEventListener('focusout', verlassen, true);
+			let beantwortet = false;
+			/** @type {ReturnType<typeof setTimeout> | undefined} */
+			let platz;
+			const gefragt = passkeyMoeglich(w).then((ja) => {
+				if (aus) return;
+				clearTimeout(platz);
+				if (!ja) return knopf(false);
+				// Steht gleich da, gesperrt bis zur Antwort des Servers. Steht das Formular schon ohne ihn: wenn niemand tippt
+				if (jetzt.gefragt) knopf(true);
+				else setzen({ gefragt: true, zeigen: true });
+				serverGefragt = true;
 				void holen(true);
 				uhr = setInterval(() => void holen(), OPTIONEN_MS);
 				if (vorschlag)
@@ -254,8 +293,12 @@ export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 						warten();
 					});
 			});
+			void gefragt.then(() => (beantwortet = true));
 			void mitFrist(gefragt, GERAET_FRAGEN_MS).then(() => {
-				if (!jetzt.gefragt) setzen({ gefragt: true });
+				if (aus || jetzt.gefragt) return;
+				const haelt = !beantwortet && browserKann(w);
+				setzen({ gefragt: true, zeigen: haelt });
+				if (haelt) platz = setTimeout(() => knopf(false), PLATZ_HALTEN_MS - GERAET_FRAGEN_MS);
 			});
 			return () => {
 				aus = true;
@@ -265,6 +308,9 @@ export function passkeyAnmeldung({ senden, stand, vorschlag, w = globalThis }) {
 				clearInterval(uhr);
 				d?.removeEventListener('visibilitychange', wieder);
 				clearTimeout(loslassen);
+				clearTimeout(feld);
+				clearTimeout(platz);
+				d?.removeEventListener('focusout', verlassen, true);
 				d?.removeEventListener('pointerdown', auf, true);
 				d?.removeEventListener('pointerup', ab, true);
 				d?.removeEventListener('pointercancel', ab, true);

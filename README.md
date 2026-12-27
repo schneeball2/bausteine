@@ -14,6 +14,7 @@ Nur Bedienelemente – keine Daten, keine Schlüssel.
 | `@schneeball2/bausteine/TagesGruppe.svelte`  | Ein Tag einer Liste: Kopf mit Summe, Zeilen als Karte, weich zu, seit 0.8.0   |
 | `@schneeball2/bausteine/zuklappen`           | Zu- und Aufklappen ohne Sprung (`out:zuklappen`, `in:aufklappen`), seit 0.8.0 |
 | `@schneeball2/bausteine/passkey`             | Mit Passkey anmelden: Fähigkeit, Optionen vorab, Ablauf, Texte, seit 0.9.0    |
+| `@schneeball2/bausteine/passkey-einrichten`  | Passkeys anlegen, auflisten, entfernen, einmal fragen, seit 0.11.0            |
 
 ## Einbinden
 
@@ -206,8 +207,8 @@ keine Passkeys an.
   `message` (bei 400, 403 und 503 der Satz für die Person).
 - `uebernehmen` prüft in der App, wem die Anmeldung gehört, bevor sie gilt: Ein Passkey kann zu einem
   anderen Konto gehören als die Daten auf dem Gerät. Wirft es, ist nichts angemeldet.
-- Das Formular erst mit `gefragt` zeigen (höchstens 0,2 s): Der Knopf steht dann von Anfang an da oder
-  kommt gar nicht. Weg geht er nur, wenn der Server es nicht kann, und nicht unter dem Finger.
+- Das Formular erst mit `gefragt` zeigen (höchstens 0,2 s): Der Knopf steht dann von Anfang an da, notfalls gesperrt
+  (0.11.0). Weg geht er nur, wenn Gerät oder Server es nicht können, und nicht unter dem Finger.
 - `tippen` direkt im Klick aufrufen, ohne `await` davor (Safari).
 - Verschwindet das Formular während der Abfrage, endet sie (seit 0.9.1).
 - Klicktests: `passkeyGeraet(page)` aus `test/passkey` (virtueller Authenticator, nur Chromium).
@@ -242,3 +243,35 @@ $effect(() => p.ruhen(laeuft || !formularZuSehen));
 0.10.1: Verschwindet das Formular, während der Server eine Anmeldung mit Passkey prüft, übernimmt der Baustein sie nicht mehr
 (vorher konnte eine späte Antwort ein inzwischen angemeldetes anderes Konto ersetzen). Soll sie noch gelten, das Formular
 stehen lassen, solange `laeuft`. Beim Zurückkehren in die App wartet der Vorschlag gleich wieder.
+
+## 0.11.0: Passkeys einrichten, späte Antwort des Geräts
+
+**Späte Antwort:** Brauchte das Gerät länger als 0,2 s, fehlte der Knopf „Mit Passkey anmelden“ bis zum nächsten Öffnen. Jetzt
+steht er gesperrt an seinem Platz (höchstens 3 s) und wird frei, sobald Gerät und Server geantwortet haben. Sagt das Gerät
+nein oder gar nichts, geht er wieder, aber nicht unter dem Finger. Ein Ja nach mehr als 3 s zählt auch noch: Der Vorschlag im
+Feld geht gleich, der Knopf kommt dazu, sobald niemand tippt oder schreibt. An den Apps ändert sich dafür nichts.
+
+**Einrichten** (`passkey-einrichten`): für Apps, deren Konto auf einem anderen Server liegt. Aussehen und Senden bleiben in der App.
+
+```js
+const e = passkeyEinrichten({ senden, praefix: 'meineapp', tag: () => '2026-12-27' });
+
+// Nach Passwort und Code: die Kennung des Servers, dann einmal fragen
+if (
+	e.merken(antwort.meta?.einrichten, kontoId) &&
+	(await e.angebotPruefen()) &&
+	e.angebotMerken(kontoId)
+)
+	zeigen();
+
+// Direkt im Klick, ohne await davor (Safari)
+const ergebnis = await e.hinzufuegen();
+```
+
+- `senden(weg, koerper)` mit `verfuegbar`, `liste`, `optionen`, `anlegen`, `entfernen`; Fehler wie bei `passkey`. Nur wenn
+  `verfuegbar` mit `{ verfuegbar: true, rpId }` antwortet, zeigt die App etwas davon (`moeglich()`).
+- Die Kennung steht nur im Speicher. In `localStorage` liegen `<praefix>-passkey-angebot-<konto>` (schon gefragt) und
+  `<praefix>-passkey-hier` (welcher Passkey von diesem Gerät stammt). `vergessen()` aufrufen, wenn das Blatt zugeht, das Konto
+  wechselt oder jemand abmeldet; eine offene Abfrage endet dann.
+- `wachhalten()` hält die Optionen frisch, solange das Blatt offen ist.
+- Wird ein Passkey entfernt oder lehnt der Server einen neuen ab, erfährt es der Schlüsselbund (Safari 26+).

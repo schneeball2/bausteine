@@ -4,15 +4,16 @@ export interface PasskeyBrowser {
 	navigator?: { credentials?: { get(o: CredentialRequestOptions): Promise<unknown> } };
 	document?: Pick<Document, 'addEventListener' | 'removeEventListener'> & {
 		visibilityState?: DocumentVisibilityState;
+		activeElement?: Element | null;
 	};
 }
 
 export interface PasskeyStand {
-	/** Das Gerät hat geantwortet (oder zu lange gebraucht): Erst jetzt das Formular zeigen, sonst rückte es */
+	/** Das Gerät hat geantwortet (oder braucht länger, dann hält der gesperrte Knopf den Platz): Erst jetzt das Formular zeigen, sonst rückte es */
 	gefragt: boolean;
 	/** Knopf „Mit Passkey anmelden“ zeigen */
 	zeigen: boolean;
-	/** Der Server hat Optionen gegeben: Bis dahin steht der Knopf gesperrt da */
+	/** Gerät und Server haben geantwortet: Bis dahin steht der Knopf gesperrt da */
 	bereit: boolean;
 	/** Face ID, Fingerabdruck oder die Anmeldung danach läuft */
 	laeuft: boolean;
@@ -51,6 +52,7 @@ export interface PasskeyVorschlag {
 
 export declare const OPTIONEN_MS: number;
 export declare const GERAET_FRAGEN_MS: number;
+export declare const PLATZ_HALTEN_MS: number;
 export declare const NEUE_CHALLENGE_MS: number;
 /** Kann dieses Gerät mit Passkey anmelden? Fragt die Fähigkeit, nie den Namen des Geräts */
 export declare function passkeyMoeglich(w?: PasskeyBrowser): Promise<boolean>;
