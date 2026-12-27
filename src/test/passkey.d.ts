@@ -13,4 +13,6 @@ export declare function passkeyGeraet(
 	legen(kennung: string, rpId?: string): Promise<void>;
 	/** Gerät ohne Passkey: Anmelden bricht ab, wie weggewischt */
 	leeren(): Promise<void>;
+	/** Welche Passkeys im Gerät liegen (credentialId) */
+	passkeys(): Promise<string[]>;
 }>;

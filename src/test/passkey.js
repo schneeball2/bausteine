@@ -45,6 +45,10 @@ export async function passkeyGeraet(page, { zustimmen: anfangs = true } = {}) {
 		},
 		async leeren() {
 			await cdp.send('WebAuthn.clearCredentials', { authenticatorId });
+		},
+		async passkeys() {
+			const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+			return credentials.map((c) => c.credentialId);
 		}
 	};
 }
