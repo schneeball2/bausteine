@@ -232,7 +232,8 @@ describe('Passkeys einrichten', () => {
 		// Keine Antwort: Vielleicht ist er doch gespeichert, dann bleibt er
 		a.antworten.anlegen = () => Promise.reject(fehler(0));
 		assert.match((await a.e.hinzufuegen()).text, /Keine Verbindung/);
-		assert.equal(a.ablauf.at(-3), 'create c2');
+		// create, anlegen, nachsehen, neue Optionen
+		assert.deepEqual(a.ablauf.slice(-4), ['create c2', 'anlegen', 'liste', 'optionen']);
 		assert.equal(a.vergessen.length, 1);
 	});
 
@@ -273,11 +274,89 @@ describe('Passkeys einrichten', () => {
 		await a.e.moeglich();
 		a.e.merken(KENNUNG, 'k1');
 		await a.e.entfernen({ id: '7', credential_id: 'x' });
-		assert.deepEqual(a.koerper.at(-1), { kennung: KENNUNG, id: '7' });
+		assert.deepEqual(a.koerper[a.ablauf.indexOf('entfernen')], { kennung: KENNUNG, id: '7' });
 		assert.deepEqual(a.vergessen, [{ rpId: 'beispiel.test', credentialId: 'x' }]);
 		a.antworten.entfernen = () => Promise.reject(fehler(404, 'Weg.'));
 		await assert.rejects(a.e.entfernen({ id: '8', credential_id: 'y' }), { status: 404 });
 		assert.equal(a.vergessen.length, 1);
+	});
+
+	it('entfernen, dann wieder hinzufügen: neue Optionen, auch wenn alte noch unterwegs sind', async () => {
+		// Browser ohne signalUnknownCredential: Der Schlüsselbund behält ihn, nur neue Optionen helfen
+		let da = [{ id: '1', name: 'x', credential_id: 'alt' }];
+		const a = aufbau({
+			create: (o) =>
+				o.publicKey.ohne.includes('alt')
+					? Promise.reject(benannt('InvalidStateError'))
+					: Promise.resolve({ id: 'neu', toJSON: () => ({ id: 'neu' }) }),
+			server: {
+				optionen: () => ({ challenge: 'c', ohne: da.map((p) => p.credential_id) }),
+				entfernen: () => ((da = []), { ok: true })
+			}
+		});
+		delete a.w.PublicKeyCredential.signalUnknownCredential;
+		a.e.merken(KENNUNG, 'k1');
+		await a.e.vorbereiten();
+		assert.equal((await a.e.hinzufuegen()).art, 'schonda');
+		await a.e.entfernen({ id: '1', credential_id: 'alt' });
+		await ruhe();
+		assert.equal((await a.e.hinzufuegen()).art, 'hinzugefuegt');
+
+		// Die Antwort mit den alten Optionen kommt erst nach dem Entfernen
+		const antworten = [];
+		const b = aufbau({ server: { optionen: () => new Promise((ok) => antworten.push(ok)) } });
+		b.e.merken(KENNUNG, 'k1');
+		void b.e.vorbereiten();
+		await ruhe();
+		await b.e.entfernen({ id: '1', credential_id: 'alt' });
+		await ruhe();
+		antworten[1]({ challenge: 'neu' });
+		await ruhe();
+		antworten[0]({ challenge: 'alt' });
+		await ruhe();
+		await b.e.hinzufuegen();
+		assert.equal(b.ablauf.at(-2), 'create neu');
+	});
+
+	it('entfernen ohne vorheriges `moeglich`: Der Schlüsselbund erfährt es trotzdem', async () => {
+		const a = aufbau();
+		a.e.merken(KENNUNG, 'k1');
+		await a.e.entfernen({ id: '1', credential_id: 'alt' });
+		assert.deepEqual(a.vergessen, [{ rpId: 'beispiel.test', credentialId: 'alt' }]);
+	});
+
+	it('Antwort auf „anlegen“ verloren: nachsehen und ehrlich sagen, ob er da ist', async () => {
+		const eintrag = { id: '7', name: 'iPhone · 27.12.', credential_id: 'neu', zuletzt_benutzt: '' };
+		const neu = { id: '7', name: 'iPhone · 27.12.', credential_id: 'neu' };
+		const verloren = () => Promise.reject(fehler(0));
+		const los = async (server) => {
+			const a = aufbau({ server: { anlegen: verloren, ...server } });
+			a.e.merken(KENNUNG, 'k1');
+			await a.e.vorbereiten();
+			return a;
+		};
+		// Das Netz ist gleich wieder da
+		const a = await los({ liste: () => ({ passkeys: [eintrag] }) });
+		assert.deepEqual(await a.e.hinzufuegen(), { art: 'hinzugefuegt', neu });
+		assert.equal(a.e.hier(), 'neu');
+		assert.equal(a.e.kannHinzufuegen(), false);
+
+		// Erst beim zweiten Tippen; ein weiterer entsteht nicht
+		const b = await los({ liste: verloren });
+		assert.match((await b.e.hinzufuegen()).text, /Keine Verbindung/);
+		assert.match((await b.e.hinzufuegen()).text, /Keine Verbindung/);
+		b.antworten.liste = () => ({ passkeys: [eintrag] });
+		assert.deepEqual(await b.e.hinzufuegen(), { art: 'hinzugefuegt', neu });
+		assert.equal(b.ablauf.filter((x) => x.startsWith('create')).length, 1);
+		assert.deepEqual(b.vergessen, []);
+
+		// Nie angekommen: Der Rest auf dem Gerät geht weg, ein neuer Versuch geht
+		const c = await los({ liste: verloren });
+		await c.e.hinzufuegen();
+		c.antworten.liste = () => ({ passkeys: [] });
+		c.antworten.anlegen = (k) => ({ id: '8', name: k.name, credential_id: 'neu' });
+		assert.equal((await c.e.hinzufuegen()).art, 'hinzugefuegt');
+		assert.deepEqual(c.vergessen, [{ rpId: 'beispiel.test', credentialId: 'neu' }]);
 	});
 
 	it('zuletzt benutzt', () => {

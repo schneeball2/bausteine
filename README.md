@@ -271,6 +271,8 @@ const ergebnis = await e.hinzufuegen();
 
 - `senden(weg, koerper)` mit `verfuegbar`, `liste`, `optionen`, `anlegen`, `entfernen`; Fehler wie bei `passkey`. Nur wenn
   `verfuegbar` mit `{ verfuegbar: true, rpId }` antwortet, zeigt die App etwas davon (`moeglich()`).
+- Geht die Antwort auf `anlegen` verloren, sieht `hinzufuegen` in der Liste nach (beim nächsten Tippen noch einmal): Ist er da,
+  kommt `hinzugefuegt`, sonst ein neuer Versuch. Nach `entfernen` liegen gleich neue Optionen bereit.
 - Die Kennung steht nur im Speicher. In `localStorage` liegen `<praefix>-passkey-angebot-<konto>` (schon gefragt) und
   `<praefix>-passkey-hier` (welcher Passkey von diesem Gerät stammt). `vergessen()` aufrufen, wenn das Blatt zugeht, das Konto
   wechselt oder jemand abmeldet; eine offene Abfrage endet dann.

@@ -103,6 +103,10 @@ export function passkeyEinrichten({ senden, praefix, tag, w = globalThis, speich
 	/** @type {AbortController | null} */
 	let abfrage = null;
 	let rpId = '';
+	/** Neu, sobald alte Optionen nicht mehr stimmen: Dann zählt auch eine Antwort nicht, die noch unterwegs ist */
+	let runde = 0;
+	/** Gesendet, aber keine klare Antwort: Vielleicht ist dieser Passkey angelegt (credential_id) */
+	let unklar = '';
 	/** Warum es zuletzt keine Optionen gab (z. B. „Schon genug Passkeys“) @type {unknown} */
 	let grund = null;
 
@@ -133,6 +137,7 @@ export function passkeyEinrichten({ senden, praefix, tag, w = globalThis, speich
 	function vergessen() {
 		frisch = null;
 		optionen = null;
+		unklar = '';
 		abfrage?.abort();
 		abfrage = null;
 	}
@@ -166,11 +171,12 @@ export function passkeyEinrichten({ senden, praefix, tag, w = globalThis, speich
 		const f = gueltig();
 		if (!f || f.angelegt) return false;
 		if (bereit()) return true;
+		const diese = runde;
 		const geholt = Date.now();
 		try {
 			const json = await mitKennung('optionen');
-			// Inzwischen vergessen oder ein anderes Konto
-			if (frisch !== f || typeof json?.challenge !== 'string') return false;
+			// Inzwischen vergessen, ein anderes Konto oder etwas entfernt
+			if (frisch !== f || runde !== diese || typeof json?.challenge !== 'string') return false;
 			optionen = { json, geholt };
 			grund = null;
 			return true;
@@ -186,6 +192,29 @@ export function passkeyEinrichten({ senden, praefix, tag, w = globalThis, speich
 		const { passkeys } = await mitKennung('liste');
 		if (frisch !== f) throw Object.assign(new Error('Bitte neu anmelden.'), { status: 401 });
 		return passkeys;
+	}
+
+	/** Der Schlüsselbund soll ihn vergessen; `rpId` kennt nur, wer schon `moeglich` gefragt hat @param {string} credentialId */
+	async function geraetVergisst(credentialId) {
+		if (!rpId) await moeglich();
+		await passkeyVergessen(w, rpId, credentialId);
+	}
+
+	/** @param {{ konto: string, angelegt: boolean }} f @param {{ id: string, name: string, credential_id: string }} neu */
+	function angelegt(f, { id, name, credential_id }) {
+		f.angelegt = true;
+		unklar = '';
+		optionen = null;
+		schreiben(HIER, String(credential_id));
+		schreiben(angebot(f.konto), '1');
+		return /** @type {const} */ ({ art: 'hinzugefuegt', neu: { id, name, credential_id } });
+	}
+
+	/** Kam der unklare doch an? Dann ist er da; `null`: nein. Wirft, wenn der Server wieder nicht antwortet */
+	async function nachsehen() {
+		const f = frisch;
+		const da = (await liste()).find((p) => p.credential_id === unklar);
+		return f && da ? angelegt(f, da) : null;
 	}
 
 	/** @type {import('./passkey-einrichten').PasskeyEinrichten['gefragt']} */
@@ -248,6 +277,17 @@ export function passkeyEinrichten({ senden, praefix, tag, w = globalThis, speich
 			if (abfrage) return { art: 'laeuft' };
 			const f = gueltig();
 			if (!f || f.angelegt) return { art: 'anmelden' };
+			if (unklar) {
+				const war = unklar;
+				try {
+					const da = await nachsehen();
+					if (da) return da;
+				} catch (e) {
+					return gueltig() ? { art: 'fehler', text: einrichtenFehler(e) } : { art: 'anmelden' };
+				}
+				unklar = '';
+				await geraetVergisst(war);
+			}
 			const o = optionen;
 			if (!o || !bereit()) {
 				if (await vorbereiten()) return { art: 'fehler', text: 'Bitte gleich noch einmal tippen.' };
@@ -269,7 +309,7 @@ export function passkeyEinrichten({ senden, praefix, tag, w = globalThis, speich
 				kennung = String(passkey.id ?? '');
 				// Zugemacht, anderes Konto: Der Server erfährt davon nichts
 				if (frisch !== f) {
-					await passkeyVergessen(w, rpId, kennung);
+					await geraetVergisst(kennung);
 					return { art: 'abgebrochen' };
 				}
 				// Eine Challenge gilt einmal
@@ -278,10 +318,7 @@ export function passkeyEinrichten({ senden, praefix, tag, w = globalThis, speich
 				const { userAgent = '', maxTouchPoints = 0, platform = '' } = w.navigator ?? {};
 				const name = passkeyName(geraetName(userAgent, maxTouchPoints, platform), tag());
 				const neu = await mitKennung('anlegen', { antwort: passkey.toJSON(), name });
-				f.angelegt = true;
-				schreiben(HIER, String(neu.credential_id));
-				schreiben(angebot(f.konto), '1');
-				return { art: 'hinzugefuegt', neu };
+				return angelegt(f, neu);
 			} catch (e) {
 				// Weggewischt: Es ging nichts an den Server, dieselben Optionen gelten noch
 				if (!gesendet && abgebrochen(e)) return { art: 'abgebrochen' };
@@ -289,7 +326,13 @@ export function passkeyEinrichten({ senden, praefix, tag, w = globalThis, speich
 				const status = statusVon(e);
 				// Sicher abgelehnt: Auf dem Gerät bliebe sonst einer, den der Server nicht kennt
 				if (gesendet && typeof status === 'number' && status >= 400 && status < 500)
-					await passkeyVergessen(w, rpId, kennung);
+					await geraetVergisst(kennung);
+				else if (gesendet && frisch === f) {
+					// Nur die Antwort ging verloren? Sonst hieße es „Fehler“, und der Passkey ist da
+					unklar = kennung;
+					const da = await nachsehen().catch(() => null);
+					if (da) return da;
+				}
 				if (status === 401) return { art: 'anmelden' };
 				await vorbereiten();
 				return { art: 'fehler', text: einrichtenFehler(e) };
@@ -300,7 +343,12 @@ export function passkeyEinrichten({ senden, praefix, tag, w = globalThis, speich
 
 		async entfernen(eintrag) {
 			await mitKennung('entfernen', { id: eintrag.id });
-			await passkeyVergessen(w, rpId, eintrag.credential_id);
+			// Die alten Optionen schließen ihn noch aus: Kennt der Browser signalUnknownCredential nicht, hieße es beim
+			// Hinzufügen „hat schon einen“
+			optionen = null;
+			runde++;
+			void vorbereiten();
+			await geraetVergisst(eintrag.credential_id);
 		}
 	};
 }
