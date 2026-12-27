@@ -73,6 +73,8 @@ export declare function anlegenMoeglich(w?: EinrichtenBrowser): Promise<boolean>
 export declare function geraetName(ua: string, beruehrpunkte?: number, plattform?: string): string;
 /** Vorschlag für den Namen: Gerät und Tag, z. B. „iPhone · 21.12.“ (tag: JJJJ-MM-TT) */
 export declare function passkeyName(geraet: string, tag: string): string;
+/** „zuletzt heute“, „zuletzt gestern“, „zuletzt 19.10.“ oder „noch nicht benutzt“ (Zeit wie von PocketBase) */
+export declare function benutztText(zuletzt: string, jetzt?: number): string;
 /** Fehler in Worten */
 export declare function einrichtenFehler(e: unknown): string;
 /** Dem Schlüsselbund sagen, dass es den Passkey beim Server nicht gibt (Safari 26+); wirft nie */

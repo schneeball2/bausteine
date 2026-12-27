@@ -5,6 +5,7 @@ import {
 	ANGEBOT_MS,
 	EINRICHTEN_MS,
 	anlegenMoeglich,
+	benutztText,
 	einrichtenFehler,
 	geraetName,
 	passkeyEinrichten,
@@ -277,6 +278,17 @@ describe('Passkeys einrichten', () => {
 		a.antworten.entfernen = () => Promise.reject(fehler(404, 'Weg.'));
 		await assert.rejects(a.e.entfernen({ id: '8', credential_id: 'y' }), { status: 404 });
 		assert.equal(a.vergessen.length, 1);
+	});
+
+	it('zuletzt benutzt', () => {
+		const jetzt = new Date(2026, 11, 27, 0, 30).getTime();
+		const am = (...d) => benutztText(new Date(...d).toISOString().replace('T', ' '), jetzt);
+		assert.equal(benutztText('', jetzt), 'noch nicht benutzt');
+		assert.equal(benutztText('quatsch', jetzt), 'noch nicht benutzt');
+		assert.equal(am(2026, 11, 27, 0, 10), 'zuletzt heute');
+		assert.equal(am(2026, 11, 26, 23, 50), 'zuletzt gestern');
+		assert.equal(am(2026, 9, 5, 12), 'zuletzt 5.10.');
+		assert.equal(am(2025, 11, 31, 12), 'zuletzt 31.12.2025');
 	});
 
 	it('Namen und Fehler', () => {

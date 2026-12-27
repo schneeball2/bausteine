@@ -42,6 +42,20 @@ export function passkeyName(geraet, tag) {
 	return m ? `${geraet} · ${m[2]}.${m[1]}.` : geraet;
 }
 
+/** @type {typeof import('./passkey-einrichten').benutztText} */
+export function benutztText(zuletzt, jetzt = Date.now()) {
+	const tag = new Date(String(zuletzt).replace(' ', 'T'));
+	if (!zuletzt || Number.isNaN(tag.getTime())) return 'noch nicht benutzt';
+	/** @param {Date} d */
+	const nummer = (d) =>
+		Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+	const vor = nummer(new Date(jetzt)) - nummer(tag);
+	if (vor <= 0) return 'zuletzt heute';
+	if (vor === 1) return 'zuletzt gestern';
+	const jahr = tag.getFullYear() === new Date(jetzt).getFullYear() ? '' : tag.getFullYear();
+	return `zuletzt ${tag.getDate()}.${tag.getMonth() + 1}.${jahr}`;
+}
+
 /** @param {unknown} e */
 const schonDa = (e) => /** @type {{ name?: unknown } | null} */ (e)?.name === 'InvalidStateError';
 
